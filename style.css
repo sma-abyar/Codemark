@@ -690,3 +690,90 @@ header {
 #boardHint {
   margin: 10px 2px 0;
 }
+#boardTable {
+  white-space: normal;
+}
+#boardTable th {
+  white-space: nowrap;
+}
+#boardTable td.scoreCell {
+  white-space: nowrap;
+}
+#boardTable td small {
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+#boardTable th,
+#boardTable td {
+  padding: 9px 10px;
+}
+.scoreBar {
+  display: inline-block;
+  width: 44px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--grid);
+  vertical-align: middle;
+  margin-right: 8px;
+  overflow: hidden;
+}
+.scoreBar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.boardScroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.boardScroll:hover {
+  scrollbar-color: var(--edge) transparent;
+}
+.boardScroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.boardScroll::-webkit-scrollbar-track,
+.boardScroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.boardScroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 8px;
+}
+.boardScroll:hover::-webkit-scrollbar-thumb {
+  background: var(--edge);
+}
+.boardScroll::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+#boardTabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#boardTabs::-webkit-scrollbar {
+  display: none;
+}
+#boardTabs button {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .board-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #boardQuery {
+    flex: none;
+    width: 100%;
+  }
+  #boardTable .col-time,
+  #boardTable .col-tokens {
+    display: none;
+  }
+  #boardTable th,
+  #boardTable td {
+    padding: 8px;
+  }
+}

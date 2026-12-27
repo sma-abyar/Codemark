@@ -546,7 +546,6 @@ function renderBoard() {
   const cols = [
     ["#", null],
     [t("مدل", "Model"), 1],
-    [t("ایجنت", "Agent"), 0],
     [t("سطح تلاش", "Effort"), 2],
     [metrics[boardMetric], boardMetric],
     [t("هزینه/تسک", "Cost per task"), 7],
@@ -561,22 +560,23 @@ function renderBoard() {
             ? " ↓"
             : " ↑"
           : "";
-      return `<th onclick="boardSort(${col})">${label}${arrow}</th>`;
+      const cls = col === 9 ? "col-time" : col === 11 ? "col-tokens" : "";
+      return `<th${cls ? ` class="${cls}"` : ""} onclick="boardSort(${col})">${label}${arrow}</th>`;
     })
     .join("");
   const list = boardRows();
+  const maxScore = Math.max(...rows.map((r) => r[boardMetric]));
   const body = list
     .map(
       (r, i) =>
         `<tr${active.has(r) ? ' class="sel"' : ""} onclick="boardToggle(${rows.indexOf(r)})">` +
         `<td class="rank r${i < 3 ? i + 1 : ""}">${digits(i + 1)}</td>` +
-        `<td><i class="chip" style="background:${cl(idx(r))}"></i><b>${r[1]}</b><small>${brand(idx(r))}${pareto.has(r) ? ` · <span class="frontierBadge">${t("مرز پارتو", "Pareto frontier")}</span>` : ""}${routers.includes(r[1]) ? ` · ${t("روتر", "Router")}` : ""}</small></td>` +
-        `<td>${r[0]}</td>` +
+        `<td><i class="chip" style="background:${cl(idx(r))}"></i><b>${r[1]}</b><small>${brand(idx(r))} · ${r[0]}${pareto.has(r) ? ` · <span class="frontierBadge">${t("مرز پارتو", "Pareto frontier")}</span>` : ""}${routers.includes(r[1]) ? ` · ${t("روتر", "Router")}` : ""}</small></td>` +
         `<td>${r[2] === "Default" ? t("نامشخص", "Unspecified") : r[2]}</td>` +
-        `<td><b>${digits(fmt(r[boardMetric], boardMetric))}</b></td>` +
+        `<td class="scoreCell"><span class="scoreBar"><i style="width:${((r[boardMetric] / maxScore) * 100).toFixed(1)}%;background:${cl(idx(r))}"></i></span><b>${digits(fmt(r[boardMetric], boardMetric))}</b></td>` +
         `<td>${r[7] == null ? "—" : digits(fmt(r[7], 7))}</td>` +
-        `<td>${digits(fmt(r[9], 9))} ${t("دقیقه", "min")}</td>` +
-        `<td>${digits(fmt(r[11], 11))}</td></tr>`,
+        `<td class="col-time">${digits(fmt(r[9], 9))} ${t("دقیقه", "min")}</td>` +
+        `<td class="col-tokens">${digits(fmt(r[11], 11))}</td></tr>`,
     )
     .join("");
   $("boardTable").innerHTML =
