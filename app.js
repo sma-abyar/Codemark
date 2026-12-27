@@ -74,7 +74,8 @@ let boardView = false,
   boardMetric = 3,
   boardSortCol = 3,
   boardSortDir = -1,
-  boardSearch = "";
+  boardSearch = "",
+  boardDetailIdx = null;
 const brand = (i) => brandsByName[names[i]],
   swatch = (id) => colors[id][light ? 0 : 1],
   cl = (i) => swatch(colorIds[i]);
@@ -382,6 +383,7 @@ function render() {
   $("save").disabled = !plottedRows().length;
   toolsUI();
   renderBoard();
+  renderBoardDetail();
   if (!boardView) paint();
 }
 function openD(id) {
@@ -489,9 +491,12 @@ function renderModels() {
   }
 }
 function applyView() {
-  $("leaderboard").hidden = !boardView;
+  const detail = boardView && boardDetailIdx != null;
+  $("boardDetail").hidden = !detail;
+  $("leaderboard").hidden = !boardView || detail;
   $("chartCard").hidden = boardView;
   $("modes").hidden = boardView;
+  $("save").hidden = boardView;
 }
 function boardRows() {
   const terms = boardSearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -525,10 +530,14 @@ function boardSort(col) {
   }
   renderBoard();
 }
-function boardToggle(i) {
-  const r = rows[i];
-  setVariant(r, !selected().includes(r));
-  updateSelection();
+function boardOpen(i) {
+  boardDetailIdx = i;
+  if (typeof scrollTo === "function") scrollTo(0, 0);
+  render();
+}
+function boardBack() {
+  boardDetailIdx = null;
+  render();
 }
 function renderBoard() {
   $("boardQuery").placeholder = t(
@@ -542,7 +551,6 @@ function renderBoard() {
     )
     .join("");
   const pareto = new Set(paretoFront(rows.filter((r) => r[7] != null), 7, 3));
-  const active = new Set(selected());
   const cols = [
     ["#", null],
     [t("مدل", "Model"), 1],
@@ -569,7 +577,7 @@ function renderBoard() {
   const body = list
     .map(
       (r, i) =>
-        `<tr${active.has(r) ? ' class="sel"' : ""} onclick="boardToggle(${rows.indexOf(r)})">` +
+        `<tr onclick="boardOpen(${rows.indexOf(r)})">` +
         `<td class="rank r${i < 3 ? i + 1 : ""}">${digits(i + 1)}</td>` +
         `<td><i class="chip" style="background:${cl(idx(r))}"></i><b>${r[1]}</b><small>${brand(idx(r))} · ${r[0]}${pareto.has(r) ? ` · <span class="frontierBadge">${t("مرز پارتو", "Pareto frontier")}</span>` : ""}${routers.includes(r[1]) ? ` · ${t("روتر", "Router")}` : ""}</small></td>` +
         `<td>${r[2] === "Default" ? t("نامشخص", "Unspecified") : r[2]}</td>` +
@@ -588,7 +596,52 @@ function renderBoard() {
     "/" +
     digits(rows.length) +
     " · " +
-    t("کلیک روی ردیف: افزودن/حذف از نمودار", "Click a row to add/remove it from the chart");
+    t("کلیک روی ردیف: مشاهده جزئیات مدل", "Click a row to view model details");
+}
+function renderBoardDetail() {
+  const el = $("boardDetail");
+  if (boardDetailIdx == null || rows[boardDetailIdx] == null) {
+    el.innerHTML = "";
+    return;
+  }
+  const r = rows[boardDetailIdx];
+  $("title").textContent = r[1];
+  const rankBy = (k) => [...rows].sort((a, b) => b[k] - a[k]).indexOf(r) + 1;
+  const pareto = paretoFront(rows.filter((x) => x[7] != null), 7, 3).includes(r);
+  const cards = [3, 4, 5, 6]
+    .map(
+      (k) =>
+        `<div class="dcard${k === boardMetric ? " active" : ""}"><small>${metrics[k]}</small><b>${digits(fmt(r[k], k))}</b><small>${t("رتبه", "Rank")} ${digits(rankBy(k))} / ${digits(rows.length)}</small></div>`,
+    )
+    .join("");
+  const effortText = r[2] === "Default" ? t("نامشخص", "Unspecified") : r[2];
+  const summary = t(
+    `کانفیگ «${r[0]}» با مدل «${r[1]}» و سطح تلاش «${effortText}» در شاخص کلی امتیاز ${digits(fmt(r[3], 3))} دارد و رتبه‌اش ${digits(rankBy(3))} از ${digits(rows.length)} کانفیگ است.${r[7] == null ? " برای این کانفیگ قیمت دلاری ثبت نشده است." : ` هزینه‌اش به‌ازای هر تسک ${digits(fmt(r[7], 7))} دلار است.`}`,
+    `This configuration (${r[0]} + ${r[1]}, effort ${effortText}) scores ${fmt(r[3], 3)} on the Coding Agent Index, ranking ${rankBy(3)} of ${rows.length}.${r[7] == null ? " No dollar price is recorded for it." : ` It costs ${fmt(r[7], 7)} per task.`}`,
+  );
+  const variants = rows
+    .map((x, i) => [x, i])
+    .filter(([x]) => x[1] === r[1])
+    .sort((a, b) => b[0][3] - a[0][3])
+    .map(
+      ([x, i]) =>
+        `<button class="variantRow${i === boardDetailIdx ? " active" : ""}" onclick="boardOpen(${i})"><span>${x[0]} · ${x[2] === "Default" ? t("نامشخص", "Unspecified") : x[2]}</span><span><b>${digits(fmt(x[3], 3))}</b> · ${x[7] == null ? "—" : digits(fmt(x[7], 7))}</span></button>`,
+    )
+    .join("");
+  el.innerHTML =
+    `<button class="done" onclick="boardBack()">${t("→ بازگشت به لیدربورد", "← Back to leaderboard")}</button>` +
+    `<h2 dir="ltr">${r[1]}</h2>` +
+    `<p class="dim" dir="ltr">${brand(idx(r))} · ${r[0]} · ${effortText}${pareto ? ` · <span class="frontierBadge">${t("مرز پارتو", "Pareto frontier")}</span>` : ""}${routers.includes(r[1]) ? ` · ${t("روتر", "Router")}` : ""}</p>` +
+    `<p>${summary}</p>` +
+    `<div class="detailCards">${cards}</div>` +
+    `<div class="detailMeta">` +
+    `<span>${t("هزینه/تسک", "Cost per task")}: <b>${r[7] == null ? "—" : digits(fmt(r[7], 7))}</b></span>` +
+    `<span>${t("زمان/تسک", "Time per task")}: <b>${digits(fmt(r[9], 9))} ${t("دقیقه", "min")}</b></span>` +
+    `<span>${t("توکن/تسک", "Tokens per task")}: <b>${digits(fmt(r[11], 11))}</b></span>` +
+    `</div>` +
+    `<button onclick="openD('guide')">${t("راهنمای بنچمارک‌ها", "Benchmark guide")}</button>` +
+    `<h3>${t("همه کانفیگ‌های این مدل", "All configurations of this model")}</h3>` +
+    `<div dir="ltr">${variants}</div>`;
 }
 function setY(k) {
   reset();

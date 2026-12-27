@@ -777,3 +777,63 @@ header {
     padding: 8px;
   }
 }
+#boardDetail {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 24px 30px;
+}
+#boardDetail h2 {
+  margin: 14px 0 4px;
+  font-size: 24px;
+}
+.detailCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.dcard {
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 14px;
+}
+.dcard.active {
+  border-color: var(--accent);
+}
+.dcard b {
+  display: block;
+  font-size: 25px;
+  margin: 4px 0;
+}
+.detailMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 12px 0;
+}
+.variantRow {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  background: transparent;
+}
+.variantRow:hover,
+.variantRow.active {
+  background: var(--hover);
+}
+.variantRow.active {
+  border-color: var(--accent);
+}
+@media (max-width: 700px) {
+  #boardDetail {
+    padding: 16px;
+  }
+}
