@@ -595,3 +595,98 @@ header {
     line-height: 2;
   }
 }
+[hidden] {
+  display: none !important;
+}
+.board-controls {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 14px;
+}
+#boardTabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+#boardTabs .active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+#boardQuery {
+  flex: 1;
+  min-width: 180px;
+  height: 40px;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.boardScroll {
+  overflow: auto;
+  max-height: 72vh;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--paper);
+}
+#boardTable thead th {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 1;
+  cursor: pointer;
+  user-select: none;
+  color: var(--muted);
+}
+#boardTable th:hover {
+  color: var(--accent);
+}
+#boardTable tbody tr {
+  cursor: pointer;
+}
+#boardTable tbody tr:hover td {
+  background: var(--hover);
+}
+#boardTable tr.sel td {
+  background: var(--hover);
+}
+#boardTable tr.sel td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+#boardTable td small {
+  display: block;
+}
+#boardTable .rank {
+  font-weight: 800;
+  color: var(--muted);
+  text-align: center;
+}
+#boardTable .rank.r1 {
+  color: #e8b93e;
+}
+#boardTable .rank.r2 {
+  color: #aeb9c4;
+}
+#boardTable .rank.r3 {
+  color: #d08a4e;
+}
+#boardTable .chip {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-inline-end: 7px;
+  flex: none;
+}
+.frontierBadge {
+  color: var(--accent);
+  font-weight: 700;
+}
+#boardHint {
+  margin: 10px 2px 0;
+}

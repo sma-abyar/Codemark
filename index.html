@@ -25,6 +25,7 @@
         render();
       "
     ></button
+    ><button id="viewToggle" onclick="boardView=!boardView;render()"></button
     ><button id="lang"></button>
   </header>
   <div class="bar">
@@ -45,7 +46,7 @@
     </button>
   </div>
   <nav id="modes"></nav>
-  <article>
+  <article id="chartCard">
     <div class="controls">
       <nav id="tabs"></nav>
       <select id="axis"></select>
@@ -81,6 +82,20 @@
     </div>
     <p id="hint2" class="dim"></p>
   </article>
+  <section id="leaderboard" hidden>
+    <div class="board-controls">
+      <nav id="boardTabs"></nav>
+      <input
+        id="boardQuery"
+        type="search"
+        oninput="boardSearch=this.value;renderBoard()"
+      />
+    </div>
+    <div class="boardScroll">
+      <table id="boardTable" dir="ltr"></table>
+    </div>
+    <p id="boardHint" class="dim"></p>
+  </section>
   <footer class="row">
     <span id="foot"></span
     ><button id="view" onclick="openD('tableBox')"></button>

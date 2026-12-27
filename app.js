@@ -70,6 +70,11 @@ let light = true,
   drag = null,
   views = [],
   hover = null;
+let boardView = false,
+  boardMetric = 3,
+  boardSortCol = 3,
+  boardSortDir = -1,
+  boardSearch = "";
 const brand = (i) => brandsByName[names[i]],
   swatch = (id) => colors[id][light ? 0 : 1],
   cl = (i) => swatch(colorIds[i]);
@@ -205,7 +210,7 @@ function toolsUI() {
     "Scroll or use ± to zoom. Drag to pan. Click a brand to add and highlight its models.",
   );
   $("axis").setAttribute("aria-label", t("محور افقی", "X axis"));
-  if (mode == 3)
+  if (mode == 3 && !boardView)
     $("title").textContent =
       t("مقایسهٔ سه بنچمارک", "Benchmark comparison") + " · " + axes[x];
   $("home").textContent = t("بازنشانی", "Reset");
@@ -221,6 +226,7 @@ function scale(f, u = 0.5, v = 0.5) {
   draw();
 }
 function render() {
+  applyView();
   document.documentElement.dir = fa ? "rtl" : "ltr";
   document.documentElement.lang = fa ? "fa" : "en";
   metrics = {
@@ -239,11 +245,16 @@ function render() {
     11: t("توکن (میلیون)", "Tokens (millions)"),
   };
   $("lang").textContent = t("English", "فارسی");
+  $("viewToggle").textContent = boardView
+    ? t("نمودار", "Chart")
+    : t("لیدربورد", "Leaderboard");
   $("export").textContent = t("خروجی PNG", "Export PNG");
   $("pick").textContent = t("＋ انتخاب مدل", "＋ Models");
   renderModels();
   $("pick").textContent += " (" + digits(selected().length) + "/" + digits(rows.length) + ")";
-  $("title").textContent = metrics[y] + " " + t("بر اساس ", "by ") + axes[x];
+  $("title").textContent = boardView
+    ? t("لیدربورد ایجنت‌های کدنویسی", "Coding Agent Leaderboard")
+    : metrics[y] + " " + t("بر اساس ", "by ") + axes[x];
   $("tabs").innerHTML = [3, 4, 5, 6, 7, 9, 11]
     .map((k) => {
       const current = mode == 3 ? k >= 4 && k <= 6 : y == k;
@@ -370,7 +381,8 @@ function render() {
     "</table>";
   $("save").disabled = !plottedRows().length;
   toolsUI();
-  paint();
+  renderBoard();
+  if (!boardView) paint();
 }
 function openD(id) {
   if (id === "panel") {
@@ -475,6 +487,108 @@ function renderModels() {
       list.append(item);
     }
   }
+}
+function applyView() {
+  $("leaderboard").hidden = !boardView;
+  $("chartCard").hidden = boardView;
+  $("modes").hidden = boardView;
+}
+function boardRows() {
+  const terms = boardSearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const list = rows.filter((r) =>
+    terms.every((q) =>
+      [r[0], r[1], r[2], brand(idx(r))].join(" ").toLowerCase().includes(q),
+    ),
+  );
+  list.sort((a, b) => {
+    const va = a[boardSortCol],
+      vb = b[boardSortCol];
+    if (va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1;
+    return (typeof va === "string" ? va.localeCompare(vb) : va - vb) * boardSortDir;
+  });
+  return list;
+}
+function boardTab(k) {
+  boardMetric = k;
+  boardSortCol = k;
+  boardSortDir = -1;
+  renderBoard();
+}
+function boardSort(col) {
+  if (col == null) {
+    boardSortCol = boardMetric;
+    boardSortDir = -1;
+  } else if (col === boardSortCol) boardSortDir *= -1;
+  else {
+    boardSortCol = col;
+    boardSortDir = col < 3 || col === 7 || col === 9 || col === 11 ? 1 : -1;
+  }
+  renderBoard();
+}
+function boardToggle(i) {
+  const r = rows[i];
+  setVariant(r, !selected().includes(r));
+  updateSelection();
+}
+function renderBoard() {
+  $("boardQuery").placeholder = t(
+    "جست‌وجوی مدل، برند یا ایجنت",
+    "Search model, brand or agent",
+  );
+  $("boardTabs").innerHTML = [3, 4, 5, 6]
+    .map(
+      (k) =>
+        `<button class="${k === boardMetric ? "active" : ""}" aria-pressed="${k === boardMetric}" onclick="boardTab(${k})">${metrics[k]}</button>`,
+    )
+    .join("");
+  const pareto = new Set(paretoFront(rows.filter((r) => r[7] != null), 7, 3));
+  const active = new Set(selected());
+  const cols = [
+    ["#", null],
+    [t("مدل", "Model"), 1],
+    [t("ایجنت", "Agent"), 0],
+    [t("سطح تلاش", "Effort"), 2],
+    [metrics[boardMetric], boardMetric],
+    [t("هزینه/تسک", "Cost per task"), 7],
+    [t("زمان/تسک", "Time per task"), 9],
+    [t("توکن/تسک", "Tokens per task"), 11],
+  ];
+  const head = cols
+    .map(([label, col]) => {
+      const arrow =
+        col !== null && col === boardSortCol
+          ? boardSortDir < 0
+            ? " ↓"
+            : " ↑"
+          : "";
+      return `<th onclick="boardSort(${col})">${label}${arrow}</th>`;
+    })
+    .join("");
+  const list = boardRows();
+  const body = list
+    .map(
+      (r, i) =>
+        `<tr${active.has(r) ? ' class="sel"' : ""} onclick="boardToggle(${rows.indexOf(r)})">` +
+        `<td class="rank r${i < 3 ? i + 1 : ""}">${digits(i + 1)}</td>` +
+        `<td><i class="chip" style="background:${cl(idx(r))}"></i><b>${r[1]}</b><small>${brand(idx(r))}${pareto.has(r) ? ` · <span class="frontierBadge">${t("مرز پارتو", "Pareto frontier")}</span>` : ""}${routers.includes(r[1]) ? ` · ${t("روتر", "Router")}` : ""}</small></td>` +
+        `<td>${r[0]}</td>` +
+        `<td>${r[2] === "Default" ? t("نامشخص", "Unspecified") : r[2]}</td>` +
+        `<td><b>${digits(fmt(r[boardMetric], boardMetric))}</b></td>` +
+        `<td>${r[7] == null ? "—" : digits(fmt(r[7], 7))}</td>` +
+        `<td>${digits(fmt(r[9], 9))} ${t("دقیقه", "min")}</td>` +
+        `<td>${digits(fmt(r[11], 11))}</td></tr>`,
+    )
+    .join("");
+  $("boardTable").innerHTML =
+    `<thead><tr>${head}</tr></thead><tbody>` +
+    (body || `<tr><td colspan="8">${t("نتیجه‌ای پیدا نشد", "No matches")}</td></tr>`) +
+    `</tbody>`;
+  $("boardHint").textContent =
+    digits(list.length) +
+    "/" +
+    digits(rows.length) +
+    " · " +
+    t("کلیک روی ردیف: افزودن/حذف از نمودار", "Click a row to add/remove it from the chart");
 }
 function setY(k) {
   reset();
