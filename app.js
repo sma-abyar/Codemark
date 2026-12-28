@@ -1,9 +1,17 @@
-const names = [...new Set(rows.map((r) => r[1]))],
-  // Each pair keeps the same hue in light and dark mode.
-  colors = [
-    ["#225aa5", "#89b9fa"], ["#924374", "#d495bb"],
-    ["#60751e", "#b4c777"], ["#b7451c", "#ff9972"],
-    ["#007778", "#71caca"], ["#936611", "#dabb74"],
+let isModel = false, benchmark = "intelligenceIndex";
+let rows, names, brandsByName, routers, colorIds, levels, sel, excluded;
+const selections = new Map(), customColors = new Map();
+const isIndex = () => isModel && benchmark === "intelligenceIndex";
+const primaryAxis = () => isIndex() ? 12 : 7;
+const money = k => k === 7 || (isModel && (k === 9 || k === 12));
+const sourceURL = () => "https://artificialanalysis.ai/" +
+  (isModel ? "leaderboards/models" : "agents/coding-agents");
+const escapeHTML = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+  .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const colors = [
+    ["#4058de", "#92acff"], ["#e06723", "#ffab6d"],
+    ["#018b78", "#50dac0"], ["#9650ce", "#c89cfb"],
+    ["#d33e75", "#ff90bb"], ["#097fab", "#6ed4ff"],
     ["#71529d", "#b39ce4"], ["#466277", "#98b2bb"],
     ["#b22f47", "#ef8994"], ["#805841", "#c9ac95"],
     ["#267452", "#80c7a2"], ["#006c94", "#69c7e9"],
@@ -15,26 +23,22 @@ const names = [...new Set(rows.map((r) => r[1]))],
     ["#477636", "#c4df99"], ["#673c89", "#d5b9fc"],
     ["#98322a", "#ffb6a8"], ["#35505a", "#c2d6dc"],
     ["#66577a", "#c1b2ce"], ["#895128", "#e7bb93"],
-    ...Array.from({ length: Math.max(0, names.length - 28) }, (_, i) => {
+    ...Array.from({ length: Math.max(agentRows.length, modelData.length) }, (_, i) => {
       const hue = (i * 137.5 + 15) % 360;
-      return [`hsl(${hue} 46% 32%)`, `hsl(${hue} 48% 74%)`];
+      return [`hsl(${hue} 52% 36%)`, `hsl(${hue} 56% 74%)`];
     }),
   ],
-  colorIds = names.map((_, i) => i % colors.length),
-  levels = ["Low", "Medium", "High", "Xhigh", "Max", "High + Max", "Combined", "Default"],
-  sel = new Set([0, 2, 3]),
   $ = (id) => document.getElementById(id),
   t = (a, b) => (fa ? a : b),
   idx = (r) => names.indexOf(r[1]),
   level = (r) => r[2].split(" (")[0],
-  excluded = new Set(),
-  selected = () => rows.filter((r) => sel.has(idx(r)) && !excluded.has(r)),
-  hasCostAxis = () => x === 7 || (mode !== 3 && y === 7),
-  plottedRows = () => selected().filter(r => !hasCostAxis() || r[7] != null),
+  selected = () => rows.filter(r => sel.has(idx(r)) && !excluded.has(r)),
+  hasCostAxis = () => money(x) || (mode !== 3 && money(y)),
+  plottedRows = () => selected().filter(r => r[x] != null && (mode === 3 || r[y] != null)),
   fmt = (v, k) =>
-    v == null ? "—" : k == 7
+    v == null ? "—" : money(k)
       ? "$" + (+v).toFixed(+v < 0.1 ? 4 : 2)
-      : k == 11
+      : !isModel && k == 11
         ? +Number(v).toFixed(2) + "M"
         : String(+Number(v).toFixed(2));
 let fa = true,
@@ -50,17 +54,17 @@ const digits = (v) =>
         .replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d])
         .replace(/(\d|[۰-۹])\./g, "$1٫")
     : String(v);
-const levelName = (l) =>
-  fa
-    ? ["کم", "متوسط", "زیاد", "خیلی زیاد", "حداکثر", "زیاد + حداکثر", "ترکیبی", "نامشخص"][
-        levels.indexOf(l)
-      ]
-    : l === "Default" ? "Unspecified" : l;
+const levelName = l => {
+  const values = {Low:"کم", Medium:"متوسط", High:"زیاد", Xhigh:"خیلی زیاد", Max:"حداکثر",
+    "High + Max":"زیاد + حداکثر", Combined:"ترکیبی", Default:"نامشخص",
+    Reasoning:"با استدلال", "Non-reasoning":"بدون استدلال", Minimal:"حداقلی"};
+  return fa ? values[l] || l : l === "Default" ? "Unspecified" : l;
+};
 let light = true,
   mode = 0,
   showNames = true,
   linkLines = true,
-  showPareto = true,
+  showPareto = false,
   log = true,
   hot = "",
   pin = "",
@@ -80,9 +84,60 @@ const brand = (i) => brandsByName[names[i]],
   swatch = (id) => colors[id][light ? 0 : 1],
   cl = (i) => swatch(colorIds[i]);
 
+
+function loadRows() {
+  // Keep the chart's agent column positions. Model price and latency axes
+  // have their own units. Column 12 applies only to the Intelligence Index.
+  rows = isModel ? modelData.filter(m => m.scores[benchmark] != null)
+    .map(m => [m.creator, m.name, m.effort, m.scores[benchmark],
+      null, null, null, m.output, null, m.input, null, m.latency, m.cost]) : agentRows;
+  brandsByName = isModel ? Object.fromEntries(rows.map(r => [r[1], r[0]])) : agentBrands;
+  routers = isModel ? [] : agentRouters;
+  names = [...new Set(rows.map(r => r[1]))];
+  const order = ["Non-reasoning", "Minimal", "Low", "Medium", "High", "Xhigh", "Max", "Reasoning"];
+  levels = [...new Set([...order, ...rows.map(level)])];
+  const key = isModel ? benchmark : "agents";
+  if (!selections.has(key)) {
+    const defaults = ["GPT-6.3 Astra", "Claude Sonnet 5.6", "Claude Opus 5.6", "Gemini 4 Neon", "GPT-6.2 Sol"];
+    const ranked = rows.filter(r => r[primaryAxis()] != null).sort((a,b) => b[3] - a[3]);
+    const options = new Set(ranked.map(r => r[1]));
+    const initial = [...new Set([...defaults.filter(n => options.has(n)), ...options, ...names])].slice(0,5);
+    selections.set(key, {sel:new Set(initial.map(n => names.indexOf(n))), excluded:new Set(),
+      rows});
+  }
+  ({sel, excluded, rows} = selections.get(key));
+  const colorOrder = [...sel, ...names.map((_,i) => i).filter(i => !sel.has(i))];
+  if (!customColors.has(key)) customColors.set(key, names.map((_,i) => colorOrder.indexOf(i)));
+  colorIds = customColors.get(key);
+}
+let agentMetric = 3;
+function switchSource(models, key = benchmark) {
+  if (isModel === models && key === benchmark) return;
+  if (!isModel) agentMetric = boardMetric;
+  isModel = models;
+  benchmark = key;
+  loadRows();
+  boardDetailIdx = null;
+  boardSearch = $("boardQuery").value = "";
+  boardMetric = boardSortCol = y = models ? 3 : agentMetric;
+  boardSortDir = -1;
+  mode = 0;
+  x = primaryAxis();
+  linkLines = true;
+  hot = pin = "";
+  reset();
+  render();
+}
+function showBoard(on) {
+  boardView = on;
+  boardDetailIdx = null;
+  hot = pin = "";
+  reset();
+  render();
+}
 function pickColor(i) {
   $("colorTitle").textContent = names[i];
-  $("colorGrid").replaceChildren(...colors.map((_, id) => {
+  $("colorGrid").replaceChildren(...colors.slice(0, Math.max(names.length, 28)).map((_, id) => {
     const button = document.createElement("button");
     const other = colorIds.indexOf(id);
     const swap = other >= 0 && other !== i;
@@ -117,23 +172,19 @@ function change(m) {
   mode = m;
   reset();
   if (!m) {
-    x = 7;
+    x = primaryAxis();
     if (y >= 7) y = 3;
     log = true;
   } else if (m == 1) x = 2;
   else if (m == 2) {
     if (y == 7) y = 3;
-    x = 7;
+    x = primaryAxis();
     linkLines = false;
   }
   if (m != 2) linkLines = true;
   render();
 }
 function highlight(b) {
-  hot = b;
-  paint();
-}
-function previewBrand(b) {
   hot = b;
   paint();
 }
@@ -156,41 +207,73 @@ function group(b) {
   reset();
   render();
 }
+
+function setButton(id, glyph, label, active, iconOnly=false) {
+  const button = $(id);
+  button.innerHTML = icon(glyph) + (iconOnly ? "" : `<span>${label}</span>`);
+  button.setAttribute("aria-label", label);
+  if (active != null) button.setAttribute("aria-pressed", active);
+  if (iconOnly) button.title = label;
+}
+function renderBenchmarks() {
+  const query = $("benchQuery").value.toLowerCase().trim().replace(/[^\p{L}\p{N}]/gu,"");
+  const groups = isModel ? catalog : [
+    ["بنچ‌مارک‌ها", "Benchmarks", Object.fromEntries([3,4,5,6].map(k => [k, metrics[k]]))],
+    ...(!boardView ? [["مصرف منابع", "Resources", Object.fromEntries([7,9,11].map(k => [k, metrics[k]]))]] : []),
+  ];
+  const current = isModel ? benchmark : String(boardView ? boardMetric : y);
+  const list = $("benchList");
+  list.replaceChildren();
+  for (const [faName,enName,group] of groups) {
+    const title = t(faName,enName);
+    const matches = Object.entries(group).filter(([key,name]) =>
+      (!isModel || coverage[key]) &&
+      [key,name,title].some(v => v.toLowerCase().replace(/[^\p{L}\p{N}]/gu,"").includes(query)));
+    if (!matches.length) continue;
+    const h = document.createElement("h3");
+    h.textContent = title;
+    list.append(h);
+    for (const [key,label] of matches) {
+      const button = document.createElement("button");
+      button.innerHTML = `<bdi>${label}</bdi><small>${digits(isModel ? coverage[key] : rows.length)} ${t("پیکربندی","configs")}</small>`;
+      button.setAttribute("aria-pressed",key===current);
+      button.onclick = () => {
+        $("benchmarks").close();
+        if (isModel) switchSource(true,key);
+        else if (boardView) boardTab(+key);
+        else setY(+key);
+      };
+      list.append(button);
+    }
+  }
+  if (!list.children.length) list.textContent = t("آزمونی پیدا نشد", "No benchmarks found");
+}
 function toolsUI() {
   document.body.classList.toggle("light", light);
-  $("theme").textContent = light
-    ? t("☾ تیره", "☾ Dark")
-    : t("☀ روشن", "☀ Light");
+  setButton("theme",light?"moon":"sun",light?t("حالت تیره","Dark mode"):t("حالت روشن","Light mode"),null,true);
+  setButton("lang","globe",t("English","فارسی"));
+  setButton("help","book",t("راهنما","Guide"));
+  setButton("agents","code",t("ایجنت‌های کدنویسی","Coding agents"),!isModel);
+  setButton("llms","box",t("مدل‌های زبانی","Language models"),isModel);
+  setButton("chartView","chart",t("نمودار","Chart"),!boardView);
+  setButton("viewToggle","board",t("رتبه‌بندی","Leaderboard"),boardView);
+  setButton("save","save",t("خروجی PNG","Export PNG"));
+  setButton("home","reset",t("بازنشانی","Reset"),null,true);
+  setButton("pick","plus",t("انتخاب مدل","Select models"));
+  setButton("why","info",t("راهنمای نمودار","Chart guide"),null,true);
+  setButton("view","table",t("جدول داده‌ها","Data table"));
+  $("minus").setAttribute("aria-label",t("کوچک‌نمایی","Zoom out"));
+  $("plus").setAttribute("aria-label",t("بزرگ‌نمایی","Zoom in"));
   $("modes").innerHTML = [
     t("امتیاز و هزینه", "Score vs cost"),
     t("روند تلاش", "Effort trends"),
     t("پراکندگی", "Scatter"),
-    t("سه آزمون", "Small multiples"),
-  ]
-    .map(
-      (n, i) =>
-        '<button class="' +
-        (mode == i ? "active" : "") +
-        '" onclick="change(' +
-        i +
-        ')">' +
-        n +
-        "</button>",
-    )
-    .join("");
-  $("brands").innerHTML = [...new Set(names.map((_, i) => brand(i)))]
-    .map(
-      (b) =>
-        '<button data-b="' +
-        b +
-        '" onpointerenter="previewBrand(this.dataset.b)" onpointerleave="highlight(\'\')" onclick="group(this.dataset.b)">' +
-        b +
-        "</button>",
-    )
-    .join("");
+    ...(!isModel ? [t("سه آزمون", "Small multiples")] : []),
+  ].map((n,i) => `<button aria-pressed="${mode===i}" onclick="change(${i})">${icon(["chart","trend","scatter","multi"][i])}${n}</button>`).join("");
+  const canLog = hasCostAxis() && !plottedRows().some(r => r[money(x) ? x : y] === 0);
   $("opts").innerHTML = ["showNames", "linkLines", "log", "showPareto"]
     .map((k, i) =>
-      (i == 2 && x != 7 && (mode == 3 || y != 7)) || (i == 3 && x == 2)
+      (i == 2 && !canLog) || (i == 3 && x == 2)
         ? ""
         : "<label><input type=checkbox " +
           ([showNames, linkLines, log, showPareto][i] ? "checked" : "") +
@@ -206,16 +289,14 @@ function toolsUI() {
           "</label>",
     )
     .join("");
-  $("hint2").textContent = t(
-    "برای زوم از چرخ ماوس یا ± استفاده کن. برای جابه‌جایی بکش. کلیک روی برند، همهٔ مدل‌هاش رو اضافه و برجسته می‌کنه.",
-    "Scroll or use ± to zoom. Drag to pan. Click a brand to add and highlight its models.",
-  );
-  $("axis").setAttribute("aria-label", t("محور افقی", "X axis"));
-  if (mode == 3 && !boardView)
-    $("title").textContent =
-      t("مقایسهٔ سه بنچمارک", "Benchmark comparison") + " · " + axes[x];
-  $("home").textContent = t("بازنشانی", "Reset");
-  $("brandTitle").textContent = t("برندها", "Brands");
+
+  $("axisLabel").textContent = t("محور افقی", "Horizontal axis");
+  $("brandTitle").textContent = t("افزودن همهٔ مدل‌های یک سازنده", "Add all models by creator");
+  $("metricLabel").textContent = t("بنچ‌مارک", "Benchmark");
+  $("benchTitle").textContent = t("انتخاب بنچ‌مارک", "Select benchmark");
+  $("benchQuery").placeholder = t("جست‌وجوی بنچ‌مارک", "Search benchmarks");
+  $("metric").innerHTML = `<bdi>${mode===3 ? t("سه آزمون","Three benchmarks") : metrics[y]}</bdi>${icon("down")}`;
+  $("seriesTitle").innerHTML = t("مدل‌ها","Models") + ` <small>${digits(sel.size)}</small>`;
 }
 function scale(f, u = 0.5, v = 0.5) {
   let z = Math.min(16, Math.max(1, f * zoom));
@@ -226,11 +307,12 @@ function scale(f, u = 0.5, v = 0.5) {
   hover = null;
   draw();
 }
+
 function render() {
   applyView();
   document.documentElement.dir = fa ? "rtl" : "ltr";
   document.documentElement.lang = fa ? "fa" : "en";
-  metrics = {
+  metrics = isModel ? {3: modelMetrics[benchmark]} : {
     3: t("امتیاز کلی", "Coding Agent Index"),
     4: "FrontierCode-AA 2.0",
     5: "Terminal-Bench 4.1",
@@ -241,81 +323,54 @@ function render() {
   };
   axes = {
     2: t("سطح تلاش مدل", "Reasoning effort"),
-    7: t("هزینه (دلار)", "Cost (USD)"),
-    9: t("زمان اجرای ایجنت (دقیقه)", "Agent runtime (min)"),
-    11: t("توکن (میلیون)", "Tokens (millions)"),
+    ...(isModel ? {
+      7: t("دلار / میلیون توکن خروجی","USD / 1M output tokens"),
+      9: t("دلار / میلیون توکن ورودی","USD / 1M input tokens"),
+      11: t("اولین توکن (ثانیه)","First token (s)"),
+      ...(isIndex() ? {12:t("هزینهٔ هر تسک (دلار)","Cost per task (USD)")} : {}),
+    } : {
+      7: t("هزینهٔ هر تسک (دلار)", "Cost per task (USD)"),
+      9: t("زمان هر تسک (دقیقه)", "Runtime per task (min)"),
+      11: t("میلیون توکن در هر تسک", "Million tokens per task"),
+    }),
   };
-  $("lang").textContent = t("English", "فارسی");
-  $("viewToggle").textContent = boardView
-    ? t("نمودار", "Chart")
-    : t("لیدربورد", "Leaderboard");
-  $("export").textContent = t("خروجی PNG", "Export PNG");
-  $("pick").textContent = t("＋ انتخاب مدل", "＋ Models");
-  renderModels();
-  $("pick").textContent += " (" + digits(selected().length) + "/" + digits(rows.length) + ")";
-  $("title").textContent = boardView
-    ? t("لیدربورد ایجنت‌های کدنویسی", "Coding Agent Leaderboard")
-    : metrics[y] + " " + t("بر اساس ", "by ") + axes[x];
-  $("tabs").innerHTML = [3, 4, 5, 6, 7, 9, 11]
-    .map((k) => {
-      const current = mode == 3 ? k >= 4 && k <= 6 : y == k;
-      return `<button class="${current ? "active" : ""}" aria-pressed="${current}" onclick="setY(${k})"><bdi>${metrics[k]}</bdi></button>`;
-    })
-    .join("");
-  $("axis").innerHTML = Object.keys(axes)
-    .filter((k) => mode == 3 || k != y)
-    .map(
-      (k) =>
-        "<option value=" +
-        k +
-        " " +
-        (x == k ? "selected" : "") +
-        ">" +
-        t("محور افقی · ", "X axis · ") +
-        axes[k] +
-        "</option>",
-    )
-    .join("");
-  $("unit").textContent =
-    mode == 3 || y < 7
-      ? t("امتیاز بالاتر بهتر است", "Higher is better")
-      : axes[y] + t(" برای هر تسک · کمتر بهتر است", " per task · Lower is better");
-  if (log && hasCostAxis())
-    $("unit").textContent += t(" · هزینه به مقیاس لگاریتمی", " · Log cost axis");
-  if (selected().length !== plottedRows().length)
-    $("unit").textContent += t(" · مدل بدون قیمت نمایش داده نمی‌شود", " · Models without pricing omitted");
-  $("legend").innerHTML = [...sel]
-    .map(
-      (i) =>
-        '<button data-b="' +
-        brand(i) +
-        '" onpointerenter="highlight(this.dataset.b)" onpointerleave="highlight(&quot;&quot;)" onclick="toggleModel(' +
-        i +
-        ')"><i style="background:' +
-        cl(i) +
-        '"></i>' +
-        names[i] +
-        "</button>",
-    )
-    .join("");
-  $("foot").textContent =
-    dataDate +
-    " · Artificial Analysis / Coding Agent Index v2.1";
-  $("count").textContent =
-    t("مشاهده جدول", "View table") + " · " + digits(selected().length);
-  $("help").textContent = $("gt").textContent = t(
-    "راهنمای بنچمارک‌ها",
-    "Benchmark guide",
-  );
-  $("why").textContent = t(
-    "این معیار چی رو می‌سنجه؟",
-    "What does this measure?",
-  );
-  $("mt").textContent =
-    t("انتخاب مدل‌ها", "Select models") + " · " + digits(selected().length) + " / " + digits(rows.length);
+  const subject = isModel ? t("مدل‌های زبانی","language models") : t("ایجنت‌های کدنویسی","coding agents");
+  $("title").textContent = (boardView ? t("رتبه‌بندی ","Leaderboard for ") : t("مقایسهٔ ","Compare ")) + subject;
+  document.title = "Codemark | " + $("title").textContent;
+  $("meta").innerHTML = `<span>${digits(names.length)} ${t("مدل","models")}</span><span>${digits(rows.length)} ${t("پیکربندی","configurations")}</span><span>${icon("date")}${t("به‌روزرسانی","Updated")} <bdi dir="ltr">${digits(dataDate)}</bdi></span>`;
+  $("chartTitle").innerHTML = `<bdi>${mode === 3 ? t("سه آزمون","Three benchmarks") : metrics[y]}</bdi> ${t("بر اساس","by")} ${axes[x]}`;
+  $("plot").setAttribute("aria-label",$("chartTitle").textContent);
+  $("axis").innerHTML = Object.keys(axes).filter(k => mode === 3 || k != y)
+    .map(k => `<option value="${k}" ${x == k ? "selected" : ""}>${axes[k]}</option>`).join("");
+  const activeRows = selected();
+  const omitted = activeRows.length - plottedRows().length;
+  $("unit").textContent = (mode === 3 || y < 7 ? t("امتیاز بالاتر بهتر است", "Higher is better") :
+    axes[y] + t(" · کمتر بهتر است", " · Lower is better")) +
+    (omitted ? t(` · ${digits(omitted)} پیکربندی برای این محور داده ندارد`, ` · ${omitted} configurations missing axis data`) : "");
+  $("legend").innerHTML = [...sel].map(i => {
+    const variants = activeRows.filter(r => idx(r) === i);
+    const title = escapeHTML(names[i]), creator = escapeHTML(brand(i));
+    const label = t("حذف ", "Remove ") + title;
+    return `<div data-b="${creator}" onpointerenter="highlight(this.dataset.b)" onpointerleave="highlight('')">
+      <button class="remove" aria-label="${label}" onclick="toggleModel(${i})">${icon("close")}</button>
+      <button class="seriesName" onclick="openD('panel',${i})">
+        <i style="background:${cl(i)}"></i><span>${title}<small>${creator} · <bdi>${digits(variants.length)} ${t("پیکربندی","configs")}</bdi></small></span>
+      </button></div>`;
+  }).join("");
+  $("foot").href = sourceURL();
+  $("foot").innerHTML = "Artificial Analysis / " + (isModel ? "Model Leaderboard" : "Coding Agent Index") + icon("external");
+  $("count").textContent = t("جدول داده‌ها", "Data table") + " · " + digits(selected().length);
+  $("gt").textContent = t("راهنمای بنچ‌مارک‌ها", "Benchmark guide");
+  $("mt").textContent = t("انتخاب مدل‌ها", "Select models") + " · " + digits(selected().length) + " / " + digits(rows.length);
   $("done").textContent = t("تأیید", "Done");
-  $("view").textContent = t("جدول داده‌ها", "Data table") + "  ↗";
-  $("copy").innerHTML =
+  $("copy").innerHTML = (isModel ?
+    `<h3>${metrics[3]}</h3><p>${t(
+      "هر نقطه یک پیکربندی از یک مدل است. فقط نتایج ثبت‌شده برای آزمون انتخابی نمایش داده می‌شوند. امتیازهای کسری از ۱۰۰ نمایش داده شده‌اند و شاخص‌ها و رتبه‌های خام مقیاس اصلی خود را دارند. امتیازها را در یک آزمون با هم مقایسه کن.",
+      "Each point represents a configuration with a published result. Fractional scores are shown out of 100. Indices and ratings keep their original scale. Compare scores within the same benchmark."
+    )}</p><p>${t(
+      "قیمت ورودی و خروجی به ازای یک میلیون توکن است. هزینهٔ هر تسک فقط برای شاخص هوش گزارش می‌شود. در صورت وجود قیمت صفر، محور هزینه خطی است.",
+      "Input and output prices are per million tokens. Per-task cost is specific to the Intelligence Index. Prices use a linear scale when zero is present."
+    )}</p>` :
     [
       t(
         "میانگین سه آزمون زیر با وزن برابر است. اختلاف یک امتیاز در این شاخص لزوماً به معنی یک درصد تغییر در تعداد تسک‌های موفق نیست.",
@@ -341,55 +396,43 @@ function render() {
       "هزینه، زمان و توکن برای هر تسک گزارش شده‌اند. هزینهٔ دلاری معادل مصرف سهمیهٔ اشتراک نیست. برای بررسی اثر Effort، مدل و محیط اجرا را ثابت نگه دار.",
       "Cost, time and tokens are per task. Dollar cost does not measure subscription quota. Keep the model and harness fixed when comparing effort levels.",
     ) +
-    "</p><h3>" + t("مرز پارتو", "Pareto frontier") + "</h3><p>" +
-    t(
-      "خط‌چین بهترین گزینه‌ها را بین مدل‌های انتخاب‌شده به هم وصل می‌کند. هیچ گزینهٔ دیگری در هر دو محور به همان خوبی یا بهتر و در دست‌کم یک محور بهتر نیست. امتیاز بیشتر و هزینه، زمان و توکن کمتر بهتر است. برای محور دسته‌ای سطح تلاش، مرز رسم نمی‌شود.",
-      "The dashed line connects selected configurations for which no alternative is at least as good on both axes and better on one. Higher scores and lower cost, time and token use are better. The categorical effort axis has no frontier.",
-    ) +
-    '</p><a href="https://artificialanalysis.ai/agents/coding-agents" target="_blank" rel="noopener">Artificial Analysis ↗</a>';
-  $("grid").innerHTML =
-    "<table dir=ltr>" +
-    [
-      [
-        "Agent / Harness",
-        "Model",
-        "Reasoning Effort",
-        "Coding Agent Index",
-        "FrontierCode-AA 2.0",
-        "Terminal-Bench 4.1",
-        "SWE-Atlas-QnA-AA",
-        "Cost per Task (USD)",
-        "Time per Task (as displayed)",
-        "Time per Task (minutes)",
-        "Tokens per Task (as displayed)",
-        "Tokens per Task (millions)",
-      ],
-      ...selected(),
-    ]
-      .map(
-        (r, i) =>
-          "<tr>" +
-          r
-            .map((v, k) =>
-              i
-                ? "<td>" + (v == null ? "—" : k == 2 && v === "Default" ? "Unspecified" : v) + "</td>"
-                : "<th>" + v + "</th>",
-            )
-            .join("") +
-          "</tr>",
-      )
-      .join("") +
-    "</table>";
+    "</p>") + "<h3>" + t("مرز پارتو", "Pareto frontier") + "</h3><p>" +
+    t("خط‌چین، بهترین ترکیب‌های امتیاز و مصرف منابع را بین نقاط انتخابی نشان می‌دهد. برای محور سطح تلاش، مرز رسم نمی‌شود.",
+      "The dashed frontier connects configurations with the best trade-offs among visible results. It is unavailable on the effort axis.") +
+    "</p><p>" + t("با چرخ ماوس بزرگ‌نمایی کن و برای جابه‌جایی بکش. برای افزودن گروهی مدل‌ها، در پنجرهٔ انتخاب مدل یک سازنده را انتخاب کن.",
+      "Scroll to zoom and drag to pan. Use the creator list in the model picker to add a group.") +
+    `</p><a href="${sourceURL()}" target="_blank" rel="noopener">Artificial Analysis ↗</a>`;
   $("save").disabled = !plottedRows().length;
   toolsUI();
-  renderBoard();
-  renderBoardDetail();
-  if (!boardView) paint();
+  if ($("panel").open) renderModels();
+  if (boardView) {
+    if (boardDetailIdx == null) renderBoard();
+    else renderBoardDetail();
+  } else paint();
 }
-function openD(id) {
+
+function openD(id, model) {
+  if (id === "benchmarks") {
+    $("benchQuery").value = "";
+    renderBenchmarks();
+    $("benchList").scrollTop = 0;
+  }
+  if (id === "tableBox") {
+    const keys = isModel ? [0,1,2,3,7,9,11,...(isIndex()?[12]:[])] : [0,1,2,3,4,5,6,7,9,11];
+    const headings = {0:isModel?t("سازنده","Creator"):t("ایجنت","Agent"),1:t("مدل","Model"),...metrics,...axes};
+    $("grid").innerHTML = '<table dir="ltr"><thead><tr>' + keys.map(k=>`<th>${headings[k]}</th>`).join("") +
+      '</tr></thead><tbody>' + selected().map(r => '<tr>' + keys.map(k=>`<td>${escapeHTML(r[k] ?? "—")}</td>`).join("") + '</tr>').join("") + '</tbody></table>';
+  }
   if (id === "panel") {
-    $("query").value = "";
+    $("query").value = model == null ? "" : names[model];
     $("scope").value = "all";
+    $("brandMenu").open = false;
+    $("brands").replaceChildren(...[...new Set(names.map((_,i)=>brand(i)))].sort().map(b => {
+      const button = document.createElement("button");
+      button.textContent = b;
+      button.onclick = () => { $("panel").close(); group(b); };
+      return button;
+    }));
     renderModels();
     $("models").scrollTop = 0;
   }
@@ -423,7 +466,9 @@ function setVariant(r, on) {
 }
 function renderModels() {
   const query = $("query"), scope = $("scope");
-  query.placeholder = t("جست‌وجوی مدل، سازنده یا ایجنت", "Search model, creator or agent");
+  query.placeholder = isModel ? t("جست‌وجوی مدل یا سازنده","Search model or creator") :
+    t("جست‌وجوی مدل، سازنده یا ایجنت", "Search model, creator or agent");
+  scope.options[2].hidden = isModel;
   const terms = query.value.toLowerCase().trim().split(/\s+/);
   const active = new Set(selected());
   const labels = [t("همه", "All"), t("انتخاب‌شده", "Selected"), "Router", t("دارای قیمت", "Priced")];
@@ -431,7 +476,7 @@ function renderModels() {
   const results = rows.filter(r => {
     const haystack = [r[0],r[1],r[2],brand(idx(r)),levelName(level(r))].join(" ").toLowerCase();
     return terms.every(q => haystack.includes(q)) &&
-      [true, active.has(r), routers.includes(r[1]), r[7] != null][scope.selectedIndex];
+      [true, active.has(r), routers.includes(r[1]), r[primaryAxis()] != null][scope.selectedIndex];
   });
   $("addMatches").textContent = t("انتخاب نتایج", "Select results") + " (" + digits(results.length) + ")";
   $("clearMatches").textContent = t("حذف از انتخاب", "Deselect results");
@@ -452,7 +497,7 @@ function renderModels() {
     list.append(heading);
     const ids = [...new Set(results.filter(r => r[0] === agent).map(idx))];
     for (const i of ids) {
-      const variants = results.filter(r => idx(r) === i).sort((a,b) => levels.indexOf(level(a))-levels.indexOf(level(b)));
+      const variants = results.filter(r => r[0] === agent && idx(r) === i).sort((a,b) => levels.indexOf(level(a))-levels.indexOf(level(b)));
       const count = variants.filter(r => active.has(r)).length;
       const item = document.createElement("div");
       item.style.setProperty("--c", cl(i));
@@ -484,7 +529,7 @@ function renderModels() {
       }
       const note = document.createElement("small");
       note.textContent = brand(i) + (variants[0][2].includes("Fallback") ? " · Default Fallback" : "") + (routers.includes(names[i]) ? " · Router" : "") +
-        (variants[0][7] == null ? t(" · بدون قیمت", " · No price") : "");
+        (variants[0][primaryAxis()] == null ? t(" · بدون قیمت", " · No price") : "");
       item.lastChild.append(note);
       list.append(item);
     }
@@ -495,7 +540,7 @@ function applyView() {
   $("boardDetail").hidden = !detail;
   $("leaderboard").hidden = !boardView || detail;
   $("chartCard").hidden = boardView;
-  $("modes").hidden = boardView;
+  $("view").hidden = boardView;
   $("save").hidden = boardView;
 }
 function boardRows() {
@@ -513,11 +558,12 @@ function boardRows() {
   });
   return list;
 }
+
 function boardTab(k) {
-  boardMetric = k;
-  boardSortCol = k;
+  boardMetric = boardSortCol = y = k;
+  if (mode === 3) mode = 0;
   boardSortDir = -1;
-  renderBoard();
+  render();
 }
 function boardSort(col) {
   if (col == null) {
@@ -526,7 +572,7 @@ function boardSort(col) {
   } else if (col === boardSortCol) boardSortDir *= -1;
   else {
     boardSortCol = col;
-    boardSortDir = col < 3 || col === 7 || col === 9 || col === 11 ? 1 : -1;
+    boardSortDir = col < 3 || col >= 7 ? 1 : -1;
   }
   renderBoard();
 }
@@ -540,120 +586,92 @@ function boardBack() {
   render();
 }
 function renderBoard() {
-  $("boardQuery").placeholder = t(
+  $("boardQuery").placeholder = isModel ? t("جست‌وجوی مدل یا سازنده","Search model or creator") : t(
     "جست‌وجوی مدل، برند یا ایجنت",
     "Search model, brand or agent",
   );
-  $("boardTabs").innerHTML = [3, 4, 5, 6]
-    .map(
-      (k) =>
-        `<button class="${k === boardMetric ? "active" : ""}" aria-pressed="${k === boardMetric}" onclick="boardTab(${k})">${metrics[k]}</button>`,
-    )
-    .join("");
-  const pareto = new Set(paretoFront(rows.filter((r) => r[7] != null), 7, 3));
+
+  $("boardMetric").innerHTML = `<bdi>${metrics[boardMetric]}</bdi>${icon("down")}`;
+  const costKey = primaryAxis();
+  const pareto = new Set(paretoFront(rows.filter(r => r[costKey] != null),costKey,boardMetric));
   const cols = [
     ["#", null],
     [t("مدل", "Model"), 1],
     [t("سطح تلاش", "Effort"), 2],
     [metrics[boardMetric], boardMetric],
-    [t("هزینه/تسک", "Cost per task"), 7],
-    [t("زمان/تسک", "Time per task"), 9],
-    [t("توکن/تسک", "Tokens per task"), 11],
+    ...(isModel ? [7,9,11,...(isIndex()?[12]:[])].map(k=>[axes[k],k]) : [
+      [t("هزینه/تسک", "Cost per task"), 7],
+      [t("زمان/تسک", "Time per task"), 9],
+      [t("توکن/تسک", "Tokens per task"), 11],
+    ]),
   ];
-  const head = cols
-    .map(([label, col]) => {
-      const arrow =
-        col !== null && col === boardSortCol
-          ? boardSortDir < 0
-            ? " ↓"
-            : " ↑"
-          : "";
-      const cls = col === 9 ? "col-time" : col === 11 ? "col-tokens" : "";
-      return `<th${cls ? ` class="${cls}"` : ""} onclick="boardSort(${col})">${label}${arrow}</th>`;
-    })
-    .join("");
+  const head = cols.map(([label,col]) => {
+    const arrow = col === boardSortCol ? boardSortDir < 0 ? " ↓" : " ↑" : "";
+    return `<th><button onclick="boardSort(${col})">${label}${arrow}</button></th>`;
+  }).join("");
   const list = boardRows();
-  const maxScore = Math.max(...rows.map((r) => r[boardMetric]));
-  const body = list
-    .map(
-      (r, i) =>
-        `<tr onclick="boardOpen(${rows.indexOf(r)})">` +
-        `<td class="rank r${i < 3 ? i + 1 : ""}">${digits(i + 1)}</td>` +
-        `<td><i class="chip" style="background:${cl(idx(r))}"></i><b>${r[1]}</b><small>${brand(idx(r))} · ${r[0]}${pareto.has(r) ? ` · <span class="frontierBadge">${t("مرز پارتو", "Pareto frontier")}</span>` : ""}${routers.includes(r[1]) ? ` · ${t("روتر", "Router")}` : ""}</small></td>` +
-        `<td>${r[2] === "Default" ? t("نامشخص", "Unspecified") : r[2]}</td>` +
-        `<td class="scoreCell"><span class="scoreBar"><i style="width:${((r[boardMetric] / maxScore) * 100).toFixed(1)}%;background:${cl(idx(r))}"></i></span><b>${digits(fmt(r[boardMetric], boardMetric))}</b></td>` +
-        `<td>${r[7] == null ? "—" : digits(fmt(r[7], 7))}</td>` +
-        `<td class="col-time">${digits(fmt(r[9], 9))} ${t("دقیقه", "min")}</td>` +
-        `<td class="col-tokens">${digits(fmt(r[11], 11))}</td></tr>`,
-    )
-    .join("");
-  $("boardTable").innerHTML =
-    `<thead><tr>${head}</tr></thead><tbody>` +
-    (body || `<tr><td colspan="8">${t("نتیجه‌ای پیدا نشد", "No matches")}</td></tr>`) +
-    `</tbody>`;
-  $("boardHint").textContent =
-    digits(list.length) +
-    "/" +
-    digits(rows.length) +
-    " · " +
-    t("کلیک روی ردیف: مشاهده جزئیات مدل", "Click a row to view model details");
+  const scores = rows.map(r => r[boardMetric]);
+  const min = Math.min(0,...scores), range = Math.max(...scores) - min || 1;
+  const body = list.map(r => {
+    const idxRow = rows.indexOf(r);
+    const rank = 1 + scores.filter(score => score > r[boardMetric]).length;
+    const effort = escapeHTML(r[2] === "Default" ? levelName(r[2]) : r[2]);
+    const detail = [brand(idx(r)),...(!isModel?[r[0]]:[]),...(routers.includes(r[1])?["Router"]:[])];
+    return `<tr onclick="boardOpen(${idxRow})">
+      <td class="rank">${digits(rank)}</td>
+      <td><button class="modelLink"><i class="chip" style="background:${cl(idx(r))}"></i>${escapeHTML(r[1])}</button>
+      <small>${detail.map(escapeHTML).join(" · ")}<span class="compactEffort"> · ${effort}</span> ${pareto.has(r) ? `<span class="frontierBadge"> · ${t("مرز پارتو","Pareto")}</span>` : ""}</small></td>
+      <td>${effort}</td>
+      <td class="scoreCell"><span class="scoreBar"><i style="width:${100*(r[boardMetric]-min)/range}%;background:${cl(idx(r))}"></i></span><b>${digits(fmt(r[boardMetric],boardMetric))}</b></td>
+      ${cols.slice(4).map(([,k])=>`<td>${digits(fmt(r[k],k))}${!isModel && k === 9 ? t(" دقیقه"," min") : ""}</td>`).join("")}</tr>`;
+  }).join("");
+  $("boardTable").innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body ||
+    `<tr><td colspan="${cols.length}">${t("نتیجه‌ای پیدا نشد","No matches")}</td></tr>`}</tbody>`;
+  $("boardHint").textContent = digits(list.length) + "/" + digits(rows.length) + " · " +
+    t("برای مشاهدهٔ جزئیات روی ردیف کلیک کن", "Click a row to view model details");
 }
 function renderBoardDetail() {
-  const el = $("boardDetail");
-  if (boardDetailIdx == null || rows[boardDetailIdx] == null) {
-    el.innerHTML = "";
-    return;
-  }
   const r = rows[boardDetailIdx];
-  $("title").textContent = r[1];
-  const rankBy = (k) => [...rows].sort((a, b) => b[k] - a[k]).indexOf(r) + 1;
-  const pareto = paretoFront(rows.filter((x) => x[7] != null), 7, 3).includes(r);
-  const cards = [3, 4, 5, 6]
-    .map(
-      (k) =>
-        `<div class="dcard${k === boardMetric ? " active" : ""}"><small>${metrics[k]}</small><b>${digits(fmt(r[k], k))}</b><small>${t("رتبه", "Rank")} ${digits(rankBy(k))} / ${digits(rows.length)}</small></div>`,
-    )
-    .join("");
-  const effortText = r[2] === "Default" ? t("نامشخص", "Unspecified") : r[2];
-  const summary = t(
-    `کانفیگ «${r[0]}» با مدل «${r[1]}» و سطح تلاش «${effortText}» در شاخص کلی امتیاز ${digits(fmt(r[3], 3))} دارد و رتبه‌اش ${digits(rankBy(3))} از ${digits(rows.length)} کانفیگ است.${r[7] == null ? " برای این کانفیگ قیمت دلاری ثبت نشده است." : ` هزینه‌اش به‌ازای هر تسک ${digits(fmt(r[7], 7))} دلار است.`}`,
-    `This configuration (${r[0]} + ${r[1]}, effort ${effortText}) scores ${fmt(r[3], 3)} on the Coding Agent Index, ranking ${rankBy(3)} of ${rows.length}.${r[7] == null ? " No dollar price is recorded for it." : ` It costs ${fmt(r[7], 7)} per task.`}`,
-  );
-  const variants = rows
-    .map((x, i) => [x, i])
-    .filter(([x]) => x[1] === r[1])
-    .sort((a, b) => b[0][3] - a[0][3])
-    .map(
-      ([x, i]) =>
-        `<button class="variantRow${i === boardDetailIdx ? " active" : ""}" onclick="boardOpen(${i})"><span>${x[0]} · ${x[2] === "Default" ? t("نامشخص", "Unspecified") : x[2]}</span><span><b>${digits(fmt(x[3], 3))}</b> · ${x[7] == null ? "—" : digits(fmt(x[7], 7))}</span></button>`,
-    )
-    .join("");
-  el.innerHTML =
-    `<button class="done" onclick="boardBack()">${t("→ بازگشت به لیدربورد", "← Back to leaderboard")}</button>` +
-    `<h2 dir="ltr">${r[1]}</h2>` +
-    `<p class="dim" dir="ltr">${brand(idx(r))} · ${r[0]} · ${effortText}${pareto ? ` · <span class="frontierBadge">${t("مرز پارتو", "Pareto frontier")}</span>` : ""}${routers.includes(r[1]) ? ` · ${t("روتر", "Router")}` : ""}</p>` +
-    `<p>${summary}</p>` +
-    `<div class="detailCards">${cards}</div>` +
-    `<div class="detailMeta">` +
-    `<span>${t("هزینه/تسک", "Cost per task")}: <b>${r[7] == null ? "—" : digits(fmt(r[7], 7))}</b></span>` +
-    `<span>${t("زمان/تسک", "Time per task")}: <b>${digits(fmt(r[9], 9))} ${t("دقیقه", "min")}</b></span>` +
-    `<span>${t("توکن/تسک", "Tokens per task")}: <b>${digits(fmt(r[11], 11))}</b></span>` +
-    `</div>` +
-    `<button onclick="openD('guide')">${t("راهنمای بنچمارک‌ها", "Benchmark guide")}</button>` +
-    `<h3>${t("همه کانفیگ‌های این مدل", "All configurations of this model")}</h3>` +
-    `<div dir="ltr">${variants}</div>`;
+  const cards = [];
+  if (isModel) {
+    const model = modelData.find(m => m.name === r[1] && m.effort === r[2]);
+    for (const [k,name] of Object.entries(modelMetrics)) {
+      if (model.scores[k] == null) continue;
+      cards.push([name,model.scores[k],modelData.map(m=>m.scores[k]).filter(n=>n!=null),k===benchmark]);
+    }
+  } else {
+    for (const k of [3,4,5,6]) cards.push([metrics[k],r[k],rows.map(m=>m[k]),k===boardMetric]);
+  }
+  const variants = rows.filter(v=>v[1]===r[1]).sort((a,b)=>b[boardMetric]-a[boardMetric]);
+  $("boardDetail").innerHTML = `
+    <button class="done" onclick="boardBack()">${t("→ بازگشت به رتبه‌بندی","← Back to leaderboard")}</button>
+    <h2 dir="ltr">${escapeHTML(r[1])}</h2>
+    <p class="dim" dir="ltr">${escapeHTML(r[0])} · ${escapeHTML(r[2])}</p>
+    <div class="detailMeta">${Object.keys(axes).filter(k=>k!=2).map(k=>
+      `<span>${axes[k]} <b dir="ltr">${digits(fmt(r[k],+k))}</b></span>`).join("")}</div>
+    <div class="detailCards">${cards.sort((a,b)=>b[3]-a[3]).map(([name,value,values,active])=>
+      `<div class="dcard${active?" active":""}"><small>${name}</small>
+      <b dir="ltr">${digits(fmt(value,3))}</b><small>${t("رتبه","Rank")} ${digits(values.filter(v=>v>value).length+1)} / ${digits(values.length)}</small></div>`).join("")}</div>
+    <h3>${t("پیکربندی‌های این مدل","Model configurations")} · ${metrics[boardMetric]}</h3>
+    <div dir="ltr">${variants.map(v=>
+      `<button class="variantRow${v===r?" active":""}" onclick="boardOpen(${rows.indexOf(v)})">
+      <span>${escapeHTML(v[0])} · ${escapeHTML(v[2])}</span><b>${digits(fmt(v[boardMetric],boardMetric))}</b></button>`).join("")}</div>`;
 }
 function setY(k) {
   reset();
   y = k;
+  if (k < 7) {
+    boardMetric = boardSortCol = k;
+    boardSortDir = -1;
+  }
   if (y == x) x = 2;
-  mode = x == 2 ? 1 : x == 7 && y < 7 ? 0 : 2;
+  mode = x == 2 ? 1 : x == primaryAxis() && y < 7 ? 0 : 2;
   render();
 }
 $("axis").onchange = (e) => {
   reset();
   x = +e.target.value;
-  if (mode != 3) mode = x == 2 ? 1 : x == 7 && y < 7 ? 0 : 2;
+  if (mode != 3) mode = x == 2 ? 1 : x == primaryAxis() && y < 7 ? 0 : 2;
   render();
 };
 $("lang").onclick = () => {
@@ -673,7 +691,9 @@ function paretoFront(rows, xKey, yKey) {
     return true;
   });
 }
+
 function draw(out = false) {
+  if (!out && boardView) return;
   const theme = getComputedStyle(document.body);
   const bg = theme.getPropertyValue("--paper").trim(),
     ink = theme.color,
@@ -719,7 +739,7 @@ function draw(out = false) {
   }
   if (out) {
     g.direction = fa ? "rtl" : "ltr";
-    txt($("title").textContent, 600, 56, 35, ink, "center", true, 1120);
+    txt($("chartTitle").textContent, 600, 56, 35, ink, "center", true, 1120);
     txt($("unit").textContent + (frontier ? t(" · خط‌چین مرز پارتو", " · Dashed Pareto frontier") : ""), 600, 95, 20);
     g.direction = "ltr";
     [...sel].filter(i => a.some(r => idx(r) === i)).forEach((i, j) => {
@@ -729,40 +749,40 @@ function draw(out = false) {
       txt(names[i], X + 18, Y, 20, ink, "left", false, 524);
     });
     txt(
-      "Codemark    /    Artificial Analysis   ·   Coding Agent Index v2.1    /    " + dataDate,
+      "Codemark    /    Artificial Analysis   ·   " + (isModel ? "Models" : "Coding Agents") + "    /    " + dataDate,
       600,
       h + top + 42,
       18,
     );
   } else points = [];
   if (!a.length)
-    return txt(sel.size ? t("هزینه موجود نیست؛ محور را تغییر بده", "No price available. Change axis.") : t("یک مدل انتخاب کن", "Select a model"), w / 2, h / 2, 18);
+    return txt(sel.size ? t("برای این محور داده‌ای نیست", "No data for this axis.") : t("یک مدل انتخاب کن", "Select a model"), w / 2, h / 2, 18);
   g.translate(0, top);
   let keys = mode == 3 ? [4, 5, 6] : [y],
     hh = h / keys.length;
   for (let [ki, k] of keys.entries()) {
     g.save();
     g.translate(0, ki * hh);
-    let L = out ? 115 : w < 500 ? 48 : 72,
-      R = w - (out ? 78 : w < 500 ? 30 : 48),
+    let L = out ? 115 : w < 500 ? 38 : 54,
+      R = w - (out ? 78 : w < 500 ? 25 : 35),
       T = mode == 3 ? 58 : 32,
       B = hh - (w < 500 ? 61 : 49),
       W = R - L,
       H = B - T,
       F = out ? 19 : w < 500 ? 10 : 13,
-      lv = levels.filter((v, i) => i < 5 || a.some((r) => level(r) == v));
+      lv = levels.filter((v, i) => (!isModel && i >= 2 && i <= 6) || a.some((r) => level(r) == v));
     if (mode == 3) txt(metrics[k], L, 25, F + 3, ink, "left", true);
     if (!out) views.push({ L, T: T + ki * hh, W, H, k });
     function domain(key, count) {
       if (key == 2)
         return {
-          f: (r) => lv.indexOf(level(r)) / (lv.length - 1),
-          ticks: lv.map((l, i) => [i / (lv.length - 1), levelName(l)]),
+          f: (r) => lv.length === 1 ? 0.5 : lv.indexOf(level(r)) / (lv.length - 1),
+          ticks: lv.map((l, i) => [lv.length === 1 ? 0.5 : i / (lv.length - 1), levelName(l)]),
         };
       let vals = a.map((r) => +r[key]),
         lo = Math.min(...vals),
         hi = Math.max(...vals),
-        lg = log && key == 7;
+        lg = log && money(key) && lo > 0;
       if (lg) {
         let l = Math.log10(lo) - 0.09,
           u = Math.log10(hi) + 0.09;
@@ -794,8 +814,8 @@ function draw(out = false) {
           ticks: ticks.sort((a, b) => a[2] - b[2]),
         };
       }
-      let span = Math.max(hi - lo, hi * 0.12, 0.001),
-        low = Math.max(0, lo - span * 0.1),
+      let span = Math.max(hi - lo, Math.abs(hi) * 0.12, 0.001),
+        low = lo < 0 ? lo - span * 0.1 : Math.max(0, lo - span * 0.1),
         high = hi + span * 0.1;
       let raw = (high - low) / count / zoom,
         m = 10 ** Math.floor(Math.log10(raw)),
@@ -804,7 +824,7 @@ function draw(out = false) {
       for (let j = Math.ceil(low / step); j * step <= high; j++)
         ticks.push([
           (j * step - low) / (high - low),
-          digits((key == 7 ? "$" : "") + +(j * step).toFixed(5)),
+          digits((money(key) ? "$" : "") + +(j * step).toFixed(5)),
         ]);
       return { f: (r) => (+r[key] - low) / (high - low), ticks };
     }
@@ -828,13 +848,13 @@ function draw(out = false) {
         g.fillStyle = grid;
         if (horiz) {
           g.save();
-          g.globalAlpha = 0.48;
+          g.globalAlpha = 0.68;
           g.fillRect(p, T, 1, H);
           g.restore();
           g.save();
           g.translate(p, B + 26);
           if (w < 500) g.rotate(-0.53);
-          txt(val, 0, 0, F);
+          txt(val, 0, 0, F, muted, "center", false, x === 2 ? Math.min(W / lv.length + 10, 106) : w);
           g.restore();
         } else {
           g.fillRect(L, p, W, 1);
@@ -864,8 +884,8 @@ function draw(out = false) {
         g.beginPath();
         arr.forEach((p) => g.lineTo(p.X, p.Y));
         g.strokeStyle = cl(i);
-        g.lineWidth = out ? 4 : active && !dim ? 3.7 : 2.4;
-        g.globalAlpha = dim ? 0.12 : 0.79;
+        g.lineWidth = out ? 4 : active && !dim ? 4 : 2.8;
+        g.globalAlpha = dim ? 0.12 : 0.94;
         g.lineJoin = "round";
         g.stroke();
       }
@@ -906,7 +926,7 @@ function draw(out = false) {
       g.globalAlpha = dim ? 0.18 : 1;
       dot(p.X, p.Y, rad + 1.6, bg);
       dot(p.X, p.Y, rad, cl(i));
-      dot(p.X, p.Y, rad * 0.42, bg);
+
       visible.push(p);
       if (!out) points.push({ ...p, Y: p.Y + ki * hh });
     }
@@ -1043,15 +1063,15 @@ canvas.onpointermove = (e) => {
     .map(
       ({ r, k }) =>
         "<b>" +
-        r[1] +
+        escapeHTML(r[1]) +
         " · " +
-        (r[2] === "Default" ? levelName(r[2]) : r[2]) +
+        escapeHTML(levelName(r[2])) +
         "</b><br>" +
         (axes[k] || metrics[k]) +
         " " +
         fmt(r[k], k) +
         " · " +
-        (x === 2 ? metrics[k === 7 ? 3 : 7] + " " + fmt(r[k === 7 ? 3 : 7], k === 7 ? 3 : 7) : axes[x] + " " + fmt(r[x], x)),
+        (x === 2 ? (isModel ? axes[7] : metrics[k === 7 ? 3 : 7]) + " " + fmt(r[k === 7 ? 3 : 7], k === 7 ? 3 : 7) : axes[x] + " " + fmt(r[x], x)),
     )
     .join("<hr>");
   el.style.left =
@@ -1097,6 +1117,7 @@ $("save").onclick = async () => {
   link.href = $("picture").src = draw(true).toDataURL();
   $("preview").showModal();
 };
+loadRows();
 render();
 document.fonts.onloadingdone = () => draw();
 document.fonts.ready.then(() => draw());

@@ -1,10 +1,11 @@
-"""Regenerate data.js from https://artificialanalysis.ai/agents/coding-agents.
+"""Regenerate data.js from the public Artificial Analysis agent and model pages.
 
 The page is server-rendered Next.js: the full leaderboard sits in its HTML as
 embedded flight (RSC) JSON, so no API key or browser is needed. On any
 parse/validation failure this exits non-zero and leaves data.js untouched.
 """
 import json
+import math
 import os
 import re
 import sys
@@ -13,6 +14,7 @@ import urllib.request
 from datetime import date
 
 URL = os.environ.get("AA_URL", "https://artificialanalysis.ai/agents/coding-agents")
+MODEL_URL = os.environ.get("AA_MODEL_URL", "https://artificialanalysis.ai/leaderboards/models")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data.js")
 EVAL_ORDER = ["frontiercode-v2.0", "terminal-bench-v4", "swe-atlas-qna"]
 
@@ -25,13 +27,18 @@ def fmt(v):
     return ("%.5f" % v).rstrip("0").rstrip(".") or "0"
 
 
-def fetch_blob():
-    req = urllib.request.Request(URL, headers={"User-Agent": "Mozilla/5.0"})
+def fetch_blob(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     html = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
+    return decode_flight(html)
+
+
+def decode_flight(html):
     chunks = re.findall(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', html)
     if not chunks:
         raise ValueError("no flight chunks found (page structure changed?)")
-    return "\n".join(json.loads(f'"{c}"') for c in chunks)
+    # The stream can split a JSON string or number at a chunk boundary.
+    return "".join(json.loads(f'"{c}"') for c in chunks)
 
 
 def parse_array_at(blob, marker):
@@ -117,9 +124,66 @@ def map_row(r):
     return row, brand, bool(r.get("isRouter"))
 
 
+# Only explicitly recognized fractions are converted to points out of 100.
+# Ratings, index scores and other raw values must keep their native scale.
+RAW = {"aa-3d", "aa-briefcase", "code2video-aa", "deeprsi",
+       "gdpval-aa-normalized", "tinkerbench-aa"}
+FRACTIONS = set("""
+aa-analyst-agent aa-calendarbench aa-inboxbench aime-2025 apex-agents-aa
+artificial-analysis-long-context-reasoning atlas-finance-aa automationbench-aa
+critpt critpt-v2-hard enterprise-ops-gym-aa frontiercode frontiercode-2-0
+frontierphysics gdp-pdf gpqa-diamond harvey-lab-aa healthbench
+healthbench-professional hle-diamond humanitys-last-exam ifbench itbench-aa
+livecodebench mka mlcr-aa mmmu-pro omniscience-accuracy
+omniscience-non-hallucination scicode tau2-bench tau3-banking
+terminal-bench-science terminalbench-2-1 terminalbench-4-0 terminalbench-4-1
+terminalbench-hard vials-aa
+""".split())
+
+
+def number(value, *, fraction=False, positive=False):
+    if value is None:
+        return None
+    if (type(value) not in (float, int) or not math.isfinite(value)
+            or (fraction and not 0 <= value <= 1) or (positive and value < 0)):
+        raise ValueError(f"invalid numeric field: {value!r}")
+    return r5(value * 100 if fraction else value)
+
+
+def model_rows(blob):
+    models = parse_array_at(blob, '"initialModels":[')
+    seen, results = set(), []
+    for model in models:
+        name, creator = model["release"]["name"], model["modelCreatorName"]
+        effort = (model.get("suffix") or "Default").replace(", Default Fallback", " (Default Fallback)")
+        key = (name, effort)
+        if not name or not creator or key in seen:
+            raise ValueError(f"invalid or duplicate model: {key}")
+        seen.add(key)
+        scores = {k: number(v, fraction=k in FRACTIONS)
+                  for k, v in model["scores"].items()
+                  if v is not None and (k in RAW or k in FRACTIONS)}
+        for field in ("intelligenceIndex", "omniscience"):
+            if model.get(field) is not None:
+                scores[field] = number(model[field])
+        if scores:
+            results.append(dict(
+                name=name, creator=creator, effort=effort, scores=scores,
+                output=number(model.get("price1mOutputTokens"), positive=True),
+                input=number(model.get("price1mInputTokens"), positive=True),
+                latency=number(model.get("timeToFirstToken"), positive=True),
+                cost=number(model.get("intelligenceIndexCostPerTask"), positive=True),
+            ))
+    if (len(results) < 150 or sum("intelligenceIndex" in r["scores"] for r in results) < 40
+            or sum(r["output"] is not None for r in results) < 60
+            or len(set().union(*(r["scores"] for r in results))) < 20):
+        raise ValueError("incomplete model leaderboard")
+    return results
+
+
 def main():
     today = date.today().isoformat()
-    source_rows = resolve_rows(fetch_blob())
+    source_rows = resolve_rows(fetch_blob(URL))
     if len(source_rows) < 40:
         raise ValueError(f"only {len(source_rows)} rows parsed; refusing to write")
     brands, routers, rows = {}, [], []
@@ -129,13 +193,17 @@ def main():
         brands.setdefault(row[1], brand)
         if is_router and row[1] not in routers:
             routers.append(row[1])
+    models = model_rows(fetch_blob(MODEL_URL))
     text = (
         f"// {URL} ({today})\n"
         f'const dataDate = "{today}";\n'
-        f"const brandsByName = {json.dumps(brands, ensure_ascii=False, indent=2)};\n"
-        f"const routers = {json.dumps(routers, ensure_ascii=False)};\n"
-        "const rows = [\n"
+        f"const agentBrands = {json.dumps(brands, ensure_ascii=False, indent=2)};\n"
+        f"const agentRouters = {json.dumps(routers, ensure_ascii=False)};\n"
+        "const agentRows = [\n"
         + ",\n".join(json.dumps(r, ensure_ascii=False) for r in rows)
+        + "\n];\n"
+        + f"// {MODEL_URL} ({today})\nconst modelData = [\n"
+        + ",\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in models)
         + "\n];\n"
     )
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(OUT), suffix=".tmp")
@@ -147,7 +215,7 @@ def main():
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
-    print(f"rows={len(rows)} routers={len(routers)} brands={len(brands)} date={today}")
+    print(f"agents={len(rows)} model configs={len(models)} date={today}")
 
 
 if __name__ == "__main__":

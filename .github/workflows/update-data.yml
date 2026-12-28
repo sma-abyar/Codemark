@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Test leaderboard parsers
+        run: python -m unittest
       - name: Regenerate data.js from Artificial Analysis
         run: python update_data.py
       - name: Commit updated data

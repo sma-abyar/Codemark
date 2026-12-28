@@ -1,107 +1,106 @@
 <!doctype html>
 <html dir="rtl" lang="fa">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  /><title>Codemark • Coding Agents</title>
-  <link rel="stylesheet" href="style.css" />
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Codemark</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="light">
   <header>
-    <svg
-      width="35"
-      height="35"
-      viewBox="0 0 36 36"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="4"
-      stroke-linecap="round"
-    >
-      <path d="M3 22 12 7M4 32 21 4M14 32 31 4M24 29 33 14" /></svg
-    ><strong>Codemark</strong
-    ><button onclick="openD('guide')"><span id="help"></span></button
-    ><button
-      id="theme"
-      onclick="
-        light = !light;
-        render();
-      "
-    ></button
-    ><button id="viewToggle" onclick="boardView=!boardView;boardDetailIdx=null;render()"></button
-    ><button id="lang"></button>
-  </header>
-  <div class="bar">
-    <div>
-      <h1 id="title"></h1>
-    </div>
-    <button id="save">
-      <svg
-        width="18"
-        height="18"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.7"
-        stroke-linecap="round"
-      >
-        <path d="M9 1V12M4 7l5 5 5-5M2 12v4h14v-4" /></svg
-      ><span id="export"></span>
-    </button>
-  </div>
-  <nav id="modes"></nav>
-  <article id="chartCard">
-    <div class="controls">
-      <nav id="tabs"></nav>
-      <select id="axis"></select>
-    </div>
-    <div class="row" style="margin-top: 12px">
-      <small id="brandTitle"></small>
-      <div id="brands"></div>
-    </div>
-    <div class="series">
-      <button id="pick" onclick="openD('panel')"></button>
-      <div id="legend" dir="ltr"></div>
-    </div>
-    <div class="row">
-      <div id="opts"></div>
-      <div class="mini" dir="ltr">
-        <button onclick="scale(0.75)">−</button
-        ><button
-          id="home"
-          onclick="
-            reset();
-            pin = '';
-            paint();
-          "
-        ></button
-        ><button onclick="scale(1.33)">+</button>
+    <div class="wrap mast">
+      <strong dir="ltr">
+        <svg width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+          <path d="M3 22 12 7M4 32 21 4M14 32 31 4M24 29 33 14"/>
+        </svg>Codemark
+      </strong>
+      <nav id="sources">
+        <button id="agents" onclick="switchSource(false)"></button>
+        <button id="llms" onclick="switchSource(true)"></button>
+      </nav>
+      <div class="utilities">
+        <button id="help" onclick="openD('guide')"></button>
+        <button id="theme" onclick="light=!light;render()"></button>
+        <button id="lang"></button>
       </div>
     </div>
-    <canvas id="plot" dir="ltr"></canvas>
-    <div id="tip" hidden dir="ltr"></div>
+  </header>
+  <main class="wrap">
+    <div class="bar">
+      <div>
+        <h1 id="title"></h1>
+        <div id="meta" class="dim"></div>
+      </div>
+      <div class="actions">
+        <nav class="switch">
+          <button id="chartView" onclick="showBoard(false)"></button>
+          <button id="viewToggle" onclick="showBoard(true)"></button>
+        </nav>
+        <button class="primary" id="save"></button>
+      </div>
+    </div>
+    <article id="chartCard">
+      <aside>
+        <div class="settings">
+          <div>
+            <label id="metricLabel" for="metric"></label>
+            <button id="metric" onclick="openD('benchmarks')"></button>
+          </div>
+          <div>
+            <label id="axisLabel" for="axis"></label>
+            <select id="axis"></select>
+          </div>
+        </div>
+        <div class="row series">
+          <h2 id="seriesTitle"></h2>
+          <button id="pick" onclick="openD('panel')"></button>
+        </div>
+        <div id="legend" dir="ltr"></div>
+      </aside>
+      <section class="plotArea">
+        <div class="row toolbar">
+          <nav id="modes"></nav>
+          <div class="mini" dir="ltr">
+            <button id="minus" onclick="scale(0.75)">−</button>
+            <button id="home" onclick="reset();pin='';paint()"></button>
+            <button id="plus" onclick="scale(1.33)">+</button>
+          </div>
+        </div>
+        <div class="row chartTitle">
+          <h2 id="chartTitle"></h2>
+          <button id="why" onclick="openD('guide')"></button>
+        </div>
+        <canvas id="plot" dir="ltr"></canvas>
+        <div id="tip" hidden dir="ltr"></div>
+        <div id="opts"></div>
+        <div id="unit" class="dim"></div>
+      </section>
+    </article>
+    <section id="leaderboard" hidden>
+      <div class="board-controls">
+        <button id="boardMetric" onclick="openD('benchmarks')"></button>
+        <input id="boardQuery" type="search" oninput="boardSearch=this.value;renderBoard()">
+      </div>
+      <div class="boardScroll" dir="ltr">
+        <table id="boardTable"></table>
+      </div>
+      <p id="boardHint" class="dim"></p>
+    </section>
+    <section id="boardDetail" hidden></section>
+    <footer class="row">
+      <a id="foot" target="_blank" rel="noopener" dir="ltr"></a>
+      <button id="view" onclick="openD('tableBox')"></button>
+    </footer>
+  </main>
+  <dialog id="benchmarks" aria-labelledby="benchTitle">
     <div class="row">
-      <span id="unit" class="dim"></span
-      ><button onclick="openD('guide')" id="why"></button>
+      <h2 id="benchTitle"></h2>
+      <button onclick="this.closest('dialog').close()">✕</button>
     </div>
-    <p id="hint2" class="dim"></p>
-  </article>
-  <section id="leaderboard" hidden>
-    <div class="board-controls">
-      <nav id="boardTabs"></nav>
-      <input
-        id="boardQuery"
-        type="search"
-        oninput="boardSearch=this.value;renderBoard()"
-      />
-    </div>
-    <div class="boardScroll">
-      <table id="boardTable" dir="ltr"></table>
-    </div>
-    <p id="boardHint" class="dim"></p>
-  </section>
-  <section id="boardDetail" hidden></section>
-  <footer class="row">
-    <span id="foot"></span
-    ><button id="view" onclick="openD('tableBox')"></button>
-  </footer>
-  <dialog id="panel">
+    <input id="benchQuery" type="search" oninput="renderBenchmarks()" autofocus>
+    <div id="benchList"></div>
+  </dialog>
+  <dialog id="panel" aria-labelledby="mt">
     <div class="row">
       <h2 id="mt"></h2>
       <button
@@ -118,7 +117,7 @@
       </select>
     </div>
     <nav><button id="addMatches"></button><button id="clearMatches"></button></nav>
-    <div id="models" dir="ltr"></div>
+    <details id="brandMenu"><summary id="brandTitle"></summary><div id="brands" dir="ltr"></div></details><div id="models" dir="ltr"></div>
   </dialog>
   <dialog id="palette" aria-labelledby="colorTitle">
     <div class="row">
@@ -150,5 +149,7 @@
     <img id="picture" alt="PNG" />
   </dialog>
   <script src="data.js"></script>
+  <script src="catalog.js"></script>
   <script src="app.js"></script>
+</body>
 </html>
