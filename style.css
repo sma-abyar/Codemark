@@ -499,3 +499,86 @@ summary { color:var(--accent); padding:4px; font-size:13px; }
   #panel h2 { font-size:15px; }
   #scope { width:105px; }
 }
+
+/* Benchmark shortcuts stay accessible in both chart layouts and the table. */
+#shortcuts, .plotTools, .exportOptions, .exportActions { display:flex; align-items:center; gap:10px; }
+#shortcuts { margin:0 0 16px; }
+#browse, #share, #layout, #copyPng {
+  border:1px solid var(--edge);
+  background:var(--paper);
+  white-space:nowrap;
+}
+#share { padding:10px 14px; }
+#layout { color:var(--muted); padding:7px; }
+#browse { color:var(--accent); }
+#browse:hover,#share:hover,#layout:hover,#copyPng:hover { background:var(--hover); border-color:var(--accent); }
+#quick { flex:1; min-width:0; overflow-x:auto; scrollbar-width:thin; gap:4px; }
+#quick button { font-size:13px; white-space:nowrap; padding:8px 11px; color:var(--muted); }
+#quick [aria-pressed=true] { color:var(--accent); background:var(--hover); box-shadow:inset 0 -2px var(--accent); }
+#missing { margin-bottom:12px; }
+#shareUrl,#caption {
+  background:var(--panel);
+  border:1px solid var(--edge);
+  border-radius:8px;
+  min-width:0;
+  width:100%;
+  padding:10px 12px;
+}
+#shareUrl { margin:16px 0; font-size:14px; }
+.exportOptions { margin:14px 0; }
+#format { direction:ltr; flex:none; }
+#picture { height:auto; max-height:57vh; object-fit:contain; background:var(--panel); border:1px solid var(--edge); border-radius:8px; }
+.exportActions { margin-top:14px; flex-wrap:wrap; justify-content:flex-start; }
+#hint { margin-inline-start:auto; }
+#download { font-size:14px; }
+@media (min-width:941px) {
+  .classic article { padding:0 24px 16px; }
+  .classic aside,.classic .plotArea,.classic .settings,.classic .series { display:contents; }
+  .classic .toolbar { order:1; min-height:58px; }
+  .classic .settings > div:first-child, .classic #seriesTitle { display:none; }
+  .classic article { grid-template-columns:auto auto minmax(0,1fr); align-items:center; column-gap:16px; }
+  .classic .toolbar, .classic .chartTitle, .classic #plot, .classic #opts, .classic #unit { grid-column:1/-1; }
+  .classic #pick, .classic #legend, .classic .settings > div:last-child { order:2; margin-top:16px; }
+  .classic #pick { border:1px dashed var(--accent); padding:7px 12px; }
+  .classic #legend { display:flex; gap:7px; max-height:94px; flex-wrap:wrap; }
+  html[dir=rtl] .classic #legend { justify-content:flex-end; }
+  .classic #legend > div { max-width:100%; }
+  .classic #legend > div { background:var(--paper); border:1px solid var(--edge); padding:0 3px; border-radius:7px; }
+  .classic .seriesName { font-size:13px; gap:7px; }
+  .classic .seriesName small { display:none; }
+  .classic #axisLabel { position:absolute; width:1px; height:1px; overflow:hidden; }
+  .classic #axis { max-width:225px; min-height:38px; padding-block:5px; font-size:13px; }
+  .classic .chartTitle { order:3; margin-top:14px; }
+  .classic #plot { order:4; height:clamp(330px,44vh,540px); }
+  .classic #opts { order:5; }
+  .classic #unit { order:6; }
+}
+@media (max-width:940px) {
+  #layout { display:none; }
+  .actions { gap:6px; }
+  #share span { display:none; }
+  .classic .settings { display:block; }
+  .classic .settings > div:first-child { display:none; }
+  .classic .settings > div:last-child { display:flex; align-items:center; gap:8px; }
+  .classic #axisLabel { margin:0; flex:none; }
+  .classic #axis { max-width:255px; }
+}
+@media (max-width:700px) {
+  #shortcuts { gap:6px; margin-bottom:12px; }
+  #browse,#quick button { font-size:12px; padding:6px 9px; }
+  #share { padding:9px; }
+  #format { width:100%; min-height:36px; }
+  .exportOptions { flex-direction:column; }
+  #hint { width:100%; }
+  #picture { max-height:45vh; }
+  .actions .switch { margin-inline-end:auto; }
+}
+@media (max-width:530px) {
+  .plotTools { grid-column:2; grid-row:2; }
+  .actions #save { padding:9px; }
+  .actions #save span { font-size:0; }
+  .actions #save span::after { content:"PNG"; font-size:12px; }
+}
+@media (max-width:365px) {
+  .switch svg { display:none; }
+}

@@ -6,7 +6,7 @@
   <title>Codemark</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="light">
+<body class="light classic">
   <header>
     <div class="wrap mast">
       <strong dir="ltr">
@@ -36,8 +36,14 @@
           <button id="chartView" onclick="showBoard(false)"></button>
           <button id="viewToggle" onclick="showBoard(true)"></button>
         </nav>
+        <button id="share"></button>
         <button class="primary" id="save"></button>
       </div>
+    </div>
+    <p id="missing" role="status" hidden></p>
+    <div id="shortcuts">
+      <button id="browse" onclick="openD('benchmarks')"></button>
+      <nav id="quick"></nav>
     </div>
     <article id="chartCard">
       <aside>
@@ -60,10 +66,13 @@
       <section class="plotArea">
         <div class="row toolbar">
           <nav id="modes"></nav>
+          <div class="plotTools">
+          <button id="layout" onclick="toggleLayout()"></button>
           <div class="mini" dir="ltr">
             <button id="minus" onclick="scale(0.75)">−</button>
             <button id="home" onclick="reset();pin='';paint()"></button>
             <button id="plus" onclick="scale(1.33)">+</button>
+          </div>
           </div>
         </div>
         <div class="row chartTitle">
@@ -141,15 +150,41 @@
     </div>
     <div style="overflow: auto" id="grid"></div>
   </dialog>
-  <dialog id="preview">
+  <dialog id="shared" aria-labelledby="shareTitle">
     <div class="row">
-      <button onclick="this.closest('dialog').close()">✕</button
-      ><a id="download" download="codemark.png"></a><small id="hint"></small>
+      <h2 id="shareTitle"></h2>
+      <button onclick="this.closest('dialog').close()">✕</button>
     </div>
-    <img id="picture" alt="PNG" />
+    <input id="shareUrl" dir="ltr" readonly onclick="this.select()">
+    <div class="row">
+      <button id="copyUrl" class="primary"></button>
+      <small id="shareStatus" role="status"></small>
+    </div>
+  </dialog>
+  <dialog id="preview" aria-labelledby="previewTitle">
+    <div class="row">
+      <h2 id="previewTitle"></h2>
+      <button onclick="this.closest('dialog').close()">✕</button>
+    </div>
+    <div class="exportOptions">
+      <input id="caption" maxlength="85" dir="auto">
+      <select id="format">
+        <option value="900">16:9 · 1600 × 900</option>
+        <option value="1600">1:1 · 1600 × 1600</option>
+        <option value="2000">4:5 · 1600 × 2000</option>
+      </select>
+    </div>
+    <img id="picture" alt="PNG">
+    <div class="row exportActions">
+      <a id="download" download="codemark.png"></a>
+      <button id="copyPng"></button>
+      <small id="hint" role="status"></small>
+    </div>
   </dialog>
   <script src="data.js"></script>
   <script src="catalog.js"></script>
+  <script src="share.js"></script>
+  <script src="export.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

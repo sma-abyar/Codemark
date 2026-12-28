@@ -63,6 +63,10 @@ const coverage = Object.fromEntries(Object.keys(modelMetrics).map(key =>
   [key, modelData.filter(m => m.scores[key] != null).length]
 ));
 const icons = {
+  link: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19",
+  search: "M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0M15 15l6 6",
+  layout: "M3 4h18v16H3zM15 4v16",
+  wide: "M3 4h18v16H3zM3 9h18",
   code: "M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18",
   box: "M12 2 2.8 7v10l9.2 5 9.2-5V7L12 2ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5",
   moon: "M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z",

@@ -61,10 +61,11 @@ const levelName = l => {
   return fa ? values[l] || l : l === "Default" ? "Unspecified" : l;
 };
 let light = true,
+  classic = true,
   mode = 0,
   showNames = true,
   linkLines = true,
-  showPareto = false,
+  showPareto = true,
   log = true,
   hot = "",
   pin = "",
@@ -101,7 +102,7 @@ function loadRows() {
     const defaults = ["GPT-6.3 Astra", "Claude Sonnet 5.6", "Claude Opus 5.6", "Gemini 4 Neon", "GPT-6.2 Sol"];
     const ranked = rows.filter(r => r[primaryAxis()] != null).sort((a,b) => b[3] - a[3]);
     const options = new Set(ranked.map(r => r[1]));
-    const initial = [...new Set([...defaults.filter(n => options.has(n)), ...options, ...names])].slice(0,5);
+    const initial = [...new Set([...defaults.filter(n => options.has(n)), ...options, ...names])].slice(0,4);
     selections.set(key, {sel:new Set(initial.map(n => names.indexOf(n))), excluded:new Set(),
       rows});
   }
@@ -113,6 +114,7 @@ function loadRows() {
 let agentMetric = 3;
 function switchSource(models, key = benchmark) {
   if (isModel === models && key === benchmark) return;
+  $("missing").hidden = true;
   if (!isModel) agentMetric = boardMetric;
   isModel = models;
   benchmark = key;
@@ -215,6 +217,37 @@ function setButton(id, glyph, label, active, iconOnly=false) {
   if (active != null) button.setAttribute("aria-pressed", active);
   if (iconOnly) button.title = label;
 }
+function toggleLayout() {
+  classic = !classic;
+  render();
+}
+function chooseBenchmark(key) {
+  if (isModel) switchSource(true, key);
+  else if (boardView) boardTab(+key);
+  else setY(+key);
+}
+function quickBenchmarks() {
+  const current = isModel ? benchmark : String(boardView ? boardMetric : y);
+  const keys = isModel
+    ? ["intelligenceIndex","gpqa-diamond","humanitys-last-exam","livecodebench","omniscience","aime-2025","mmmu-pro"].filter(k => coverage[k])
+    : ["3","4","5","6",...(!boardView ? ["7","9","11"] : [])];
+  if (!keys.includes(current)) keys.unshift(current);
+  $("shortcuts").hidden = boardView && boardDetailIdx !== null;
+  $("quick").replaceChildren(...keys.map(k=>{
+    const item = document.createElement("button");
+    item.textContent = isModel ? modelMetrics[k] : metrics[k];
+    item.setAttribute("aria-pressed",k === current && (boardView || mode !== 3));
+    item.onclick = () => chooseBenchmark(k);
+    return item;
+  }));
+  const active = $("quick").querySelector('[aria-pressed=true]');
+  if (active) {
+    const panel = $("quick").getBoundingClientRect();
+    const rect = active.getBoundingClientRect();
+    if (rect.left < panel.left) $("quick").scrollLeft += rect.left - panel.left;
+    if (rect.right > panel.right) $("quick").scrollLeft += rect.right - panel.right;
+  }
+}
 function renderBenchmarks() {
   const query = $("benchQuery").value.toLowerCase().trim().replace(/[^\p{L}\p{N}]/gu,"");
   const groups = isModel ? catalog : [
@@ -239,9 +272,7 @@ function renderBenchmarks() {
       button.setAttribute("aria-pressed",key===current);
       button.onclick = () => {
         $("benchmarks").close();
-        if (isModel) switchSource(true,key);
-        else if (boardView) boardTab(+key);
-        else setY(+key);
+        chooseBenchmark(key);
       };
       list.append(button);
     }
@@ -250,6 +281,13 @@ function renderBenchmarks() {
 }
 function toolsUI() {
   document.body.classList.toggle("light", light);
+  document.body.classList.toggle("classic", classic);
+  setButton("layout",classic?"layout":"wide", classic?t("نمای کناری","Side panel"):t("نمای عریض","Wide chart"),null,true);
+  setButton("share","link",t("اشتراک","Share"));
+  setButton("browse","search",t("همهٔ آزمون‌ها","All benchmarks"));
+  $("browse").title = t("جست‌وجو با کلید /","Press / to search");
+  $("missing").textContent = t("بعضی مدل‌های این لینک دیگر در داده‌ها نیستند.","Some linked models are no longer in the data.");
+  quickBenchmarks();
   setButton("theme",light?"moon":"sun",light?t("حالت تیره","Dark mode"):t("حالت روشن","Light mode"),null,true);
   setButton("lang","globe",t("English","فارسی"));
   setButton("help","book",t("راهنما","Guide"));
@@ -706,12 +744,12 @@ function draw(out = false) {
   }
   let c = out ? document.createElement("canvas") : $("plot"),
     w = out ? 1200 : c.clientWidth,
-    h = out ? (mode == 3 ? 1380 : 635) : c.clientHeight,
-    s = out ? 2 : devicePixelRatio,
-    top = out ? 135 + Math.ceil(sel.size / 2) * 32 : 0,
+    h = out ? +$("format").value * 0.75 : c.clientHeight,
+    s = out ? 4/3 : devicePixelRatio,
+    top = 0,
     a = plottedRows();
-  c.width = w * s;
-  c.height = (h + top + (out ? 75 : 0)) * s;
+  c.width = Math.round(w * s);
+  c.height = Math.round(h * s);
   let g = c.getContext("2d");
   g.scale(s, s);
   g.fillStyle = bg;
@@ -738,22 +776,8 @@ function draw(out = false) {
     g.fill();
   }
   if (out) {
-    g.direction = fa ? "rtl" : "ltr";
-    txt($("chartTitle").textContent, 600, 56, 35, ink, "center", true, 1120);
-    txt($("unit").textContent + (frontier ? t(" · خط‌چین مرز پارتو", " · Dashed Pareto frontier") : ""), 600, 95, 20);
-    g.direction = "ltr";
-    [...sel].filter(i => a.some(r => idx(r) === i)).forEach((i, j) => {
-      let X = 65 + (j % 2) * 575,
-        Y = 140 + 32 * Math.floor(j / 2);
-      dot(X, Y - 6, 7, cl(i));
-      txt(names[i], X + 18, Y, 20, ink, "left", false, 524);
-    });
-    txt(
-      "Codemark    /    Artificial Analysis   ·   " + (isModel ? "Models" : "Coding Agents") + "    /    " + dataDate,
-      600,
-      h + top + 42,
-      18,
-    );
+    top = frameExport(g,w,h,a,theme,txt,dot);
+    h -= top + 64;
   } else points = [];
   if (!a.length)
     return txt(sel.size ? t("برای این محور داده‌ای نیست", "No data for this axis.") : t("یک مدل انتخاب کن", "Select a model"), w / 2, h / 2, 18);
@@ -763,8 +787,8 @@ function draw(out = false) {
   for (let [ki, k] of keys.entries()) {
     g.save();
     g.translate(0, ki * hh);
-    let L = out ? 115 : w < 500 ? 38 : 54,
-      R = w - (out ? 78 : w < 500 ? 25 : 35),
+    let L = out ? 104 : w < 500 ? 38 : 54,
+      R = w - (out ? 72 : w < 500 ? 25 : 35),
       T = mode == 3 ? 58 : 32,
       B = hh - (w < 500 ? 61 : 49),
       W = R - L,
@@ -829,7 +853,7 @@ function draw(out = false) {
       return { f: (r) => (+r[key] - low) / (high - low), ticks };
     }
     let sx = domain(x, Math.max(3, Math.floor(W / 95))),
-      sy = domain(k, 6),
+      sy = domain(k, 7),
       X = (u) => L + W * (ox + zoom * u),
       Y = (v) => T + H * (oy + zoom * (1 - v));
     for (let horiz of [true, false]) {
@@ -865,7 +889,7 @@ function draw(out = false) {
     let segments = [],
       plotted = [],
       visible = [],
-      active = hot || pin;
+      active = out ? "" : hot || pin;
     g.save();
     g.beginPath();
     g.rect(L - 8, T - 9, W + 16, H + 18);
@@ -926,6 +950,7 @@ function draw(out = false) {
       g.globalAlpha = dim ? 0.18 : 1;
       dot(p.X, p.Y, rad + 1.6, bg);
       dot(p.X, p.Y, rad, cl(i));
+      if (classic) dot(p.X, p.Y, rad * 0.43, bg);
 
       visible.push(p);
       if (!out) points.push({ ...p, Y: p.Y + ki * hh });
@@ -935,7 +960,8 @@ function draw(out = false) {
       tagged = new Set();
     function label(p, name) {
       let size = F + (name ? 1 : 0),
-        v = name ? names[p.i] : digits(fmt(p.r[k], k));
+        score = digits(fmt(p.r[k], k)),
+        v = name ? names[p.i] + (compact ? "  ·  " + score : "") : score;
       g.font = "bold " + size + "px Manrope,Vazir";
       let width = Math.min(W - 8, g.measureText(v).width + 14),
         height = size + 9;
@@ -1000,10 +1026,16 @@ function draw(out = false) {
           }
     }
     let eligible = visible.filter((p) => !active || brand(p.i) == active);
+    // Keep exports legible at feed size, especially for dense effort curves.
+    const compact = out && eligible.length > 8;
+    const order = compact
+      ? [...eligible].sort((a,b) => (k<7 ? 1 : -1)*(b.r[k]-a.r[k]))
+      : [...eligible].sort((a,b) => b.X - a.X);
     if (showNames)
-      for (let p of [...eligible].sort((a, b) => b.X - a.X))
+      for (let p of order)
         if (!tagged.has(p.i) && label(p, true)) tagged.add(p.i);
-    if (sel.size <= 4 && w > 480) for (let p of eligible) label(p, false);
+    if (!compact && sel.size <= 4 && w > 480 && (!out || mode !== 3))
+      for (const p of order) label(p, false);
     g.restore();
   }
   return c;
@@ -1102,22 +1134,21 @@ canvas.ondblclick = () => {
   reset();
   paint();
 };
-$("save").onclick = async () => {
-  await Promise.all([
-    document.fonts.load("700 35px Vazir", "فارسی"),
-    document.fonts.load("400 19px Vazir", "فارسی"),
-    document.fonts.ready,
-  ]);
-  let link = $("download");
-  link.textContent = t("ذخیرهٔ PNG", "Save PNG");
-  $("hint").textContent = t(
-    "می‌تونی تصویر رو با راست‌کلیک یا نگه‌داشتن انگشت هم ذخیره کنی.",
-    "You can also right-click or long-press the image to save.",
-  );
-  link.href = $("picture").src = draw(true).toDataURL();
-  $("preview").showModal();
-};
+$("save").onclick = previewPng;
+$("format").onchange = refreshPng;
+$("caption").oninput = refreshPng;
+$("copyPng").onclick = copyImage;
+$("share").onclick = openShare;
+$("copyUrl").onclick = copyComparison;
+document.addEventListener("keydown", e => {
+  if (e.key !== "/" || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("dialog[open]") ||
+      e.target.matches("input,textarea,select") || boardDetailIdx != null) return;
+  e.preventDefault();
+  openD("benchmarks");
+});
 loadRows();
+readComparison();
+window.addEventListener("hashchange", () => location.reload());
 render();
 document.fonts.onloadingdone = () => draw();
 document.fonts.ready.then(() => draw());
